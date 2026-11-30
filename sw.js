@@ -1,7 +1,9 @@
-const CACHE = 'egypt-trip-shell-v6';
+const CACHE = 'egypt-trip-shell-v7';
+const PHOTOS = 'egypt-trip-guide-photos-v1';
 const files = ['index.html', 'quiet.css', 'planner.js', 'itinerary.js', 'trip-tools.js', 'expenses.js', 'pwa.js', 'manifest.webmanifest',
-  'icons/trip-192.png', 'icons/trip-512.png'];
+  'icons/trip-192.png', 'icons/trip-512.png', 'guide/sites.js', 'guide/photos.js', 'guide/explorer.js', 'guide/editorial.css'];
 const shell = files.map(file => new URL(file, self.registration.scope).href);
+const photoPath = new URL('guide/photos/', self.registration.scope).pathname;
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(shell)));
@@ -22,6 +24,15 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate' && url.href.startsWith(self.registration.scope)) {
     event.respondWith(fetch(request).catch(() => caches.match(shell[0])));
+  } else if (url.pathname.startsWith(photoPath) && url.pathname.endsWith('.webp')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(PHOTOS);
+      const saved = await cache.match(request);
+      if (saved) return saved;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone()).catch(() => {});
+      return response;
+    })());
   } else if (shell.includes(url.href)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);

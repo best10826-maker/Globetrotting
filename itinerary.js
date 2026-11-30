@@ -83,9 +83,10 @@ function openItineraryContacts(item) {
   card?.focus();
 }
 
-function openItineraryEditor(item) {
+function openItineraryEditor(item, suggestedBackup = null) {
+  const backupEntry = suggestedBackup || item?.backup;
   const box = document.getElementById('modalContent');
-  box.innerHTML = `<h3 id="itineraryFormTitle">${item ? '編輯行程' : '新增行程'}</h3>
+  box.innerHTML = `<h3 id="itineraryFormTitle">${suggestedBackup ? '儲存行程備案' : item ? '編輯行程' : '新增行程'}</h3>
     <form method="post" aria-labelledby="itineraryFormTitle">
       <div class="form-group"><label for="f_spot">地點或活動</label><input id="f_spot" name="spot" required maxlength="120"></div>
       <div class="plan-form-grid">
@@ -112,26 +113,43 @@ function openItineraryEditor(item) {
       </details>
       <div class="form-group" id="itineraryMemberField"><label for="f_by">編輯者</label><select id="f_by" name="editor" required></select></div>
       <p class="plan-status" role="status"></p>
-      <div class="modal-actions"><button type="button" class="icon-btn" onclick="closeModal()">返回</button><button type="submit" class="add-btn">儲存行程</button></div>
+      <div class="modal-actions"><button type="button" class="icon-btn" onclick="closeModal()">返回</button><button type="submit" class="add-btn">${suggestedBackup ? '儲存備案' : '儲存行程'}</button></div>
     </form>`;
   const form = box.querySelector('form');
   const { tripStart } = planState();
-  const categories = [...new Set([...itineraryCategories, item?.category, item?.backup?.category].filter(Boolean))];
+  const categories = [...new Set([...itineraryCategories, item?.category, backupEntry?.category].filter(Boolean))];
   const categoryOptions = categories.map(value => [value, value]);
   setOptions(form.elements.day, appData.Days.map(day => [String(day.day), tripDayLabel(tripStart, day.day)]), String(item?.day || selectedSchedDay));
   setOptions(form.elements.category, categoryOptions, item?.category || '景點');
-  setOptions(form.elements.backupCategory, categoryOptions, item?.backup?.category || item?.category || '景點');
+  setOptions(form.elements.backupCategory, categoryOptions, backupEntry?.category || item?.category || '景點');
   setOptions(form.elements.editor, [['', '選擇旅伴'], ...travelerIds.map(id => [id, travelerNames[id]])], traveler);
   document.getElementById('itineraryMemberField').hidden = Boolean(traveler);
   for (const field of ['spot', 'time', 'note', 'address', 'addressAr', 'phone']) form.elements[field].value = item?.[field] || '';
   const backupFields = { spot: 'backupSpot', time: 'backupTime', note: 'backupNote', address: 'backupAddress', addressAr: 'backupAddressAr', phone: 'backupPhone' };
-  for (const [key, field] of Object.entries(backupFields)) form.elements[field].value = item?.backup?.[key] || '';
+  for (const [key, field] of Object.entries(backupFields)) form.elements[field].value = backupEntry?.[key] || '';
+  if (suggestedBackup) {
+    const fields = document.getElementById('itineraryBackupFields');
+    fields.open = true;
+    for (const element of [...form.children]) {
+      if (element === fields) break;
+      element.hidden = true;
+    }
+    for (const id of ['alternativeCategory', 'alternativeAddress', 'alternativeAddressAr', 'alternativePhone']) {
+      document.getElementById(id).closest('.form-group').hidden = true;
+    }
+    const description = node('p', 'plan-copy', '對應行程：' + item.spot);
+    description.append('。備案時間可留空，切換前再確認入場與交通。');
+    if (item.backup) description.append('儲存後會取代原備案：' + item.backup.spot + '。');
+    form.before(description);
+  }
   const status = form.querySelector('[role="status"]');
   form.onsubmit = async event => {
     event.preventDefault();
     if (itinerarySaving) return;
     const data = new FormData(form);
-    const values = Object.fromEntries(itineraryFields.map(key => [key, String(data.get(key) ?? '').trim()]));
+    const values = suggestedBackup
+      ? Object.fromEntries(itineraryFields.map(key => [key, item[key]]))
+      : Object.fromEntries(itineraryFields.map(key => [key, String(data.get(key) ?? '').trim()]));
     const backup = Object.fromEntries(Object.entries(backupFields).map(([key, field]) => [key, String(data.get(field)).trim()]));
     if (!values.spot) { status.textContent = '請填寫地點或活動。'; return; }
     if (!backup.spot && Object.values(backup).some(Boolean)) { status.textContent = '請填寫備案的地點或活動名稱。'; return; }
@@ -145,13 +163,16 @@ function openItineraryEditor(item) {
       values.lat = item.lat;
       values.lng = item.lng;
     }
-    values.time ||= '彈性';
-    values.backup = backup.spot ? { ...backup, time: backup.time || '彈性', category: data.get('backupCategory'), lat: '', lng: '' } : null;
+    if (!suggestedBackup) values.time ||= '彈性';
+    const sameBackupPlace = backup.spot === backupEntry?.spot && backup.address === (backupEntry?.address || '');
+    values.backup = backup.spot ? { ...backup, time: backup.time || '彈性', category: data.get('backupCategory'),
+      lat: sameBackupPlace ? backupEntry.lat || '' : '', lng: sameBackupPlace ? backupEntry.lng || '' : '' } : null;
     const editor = data.get('editor');
     if (!travelerIds.includes(editor)) return;
     await commitItinerary(item, values, editor, status);
   };
   showModal();
+  if (suggestedBackup) form.elements.backupSpot.focus();
 }
 
 async function commitItinerary(item, values, editor, status) {
@@ -171,7 +192,8 @@ async function commitItinerary(item, values, editor, status) {
       writeStorage('egypt_traveler', traveler);
     }
     if (status) closeModal();
-    const message = document.getElementById('scheduleMessage');
+    const liveGuide = document.getElementById('view-guide').classList.contains('active');
+    const message = document.getElementById(liveGuide ? 'guideMessage' : 'scheduleMessage');
     message.textContent = '正在同步行程…';
     const id = item?.id || 'S' + crypto.randomUUID();
     const record = { id: 'P' + crypto.randomUUID(), section: PLAN_SECTION, category: '行程版本',
@@ -184,6 +206,7 @@ async function commitItinerary(item, values, editor, status) {
     renderSchedule();
     renderPlanner();
     renderContacts();
+    if (liveGuide) renderHeritageGuide();
     const synced = await pushToGas({ action: 'append', tab: 'Checklist', record });
     const saved = itineraryState().items.find(entry => entry.id === id)?.revision === record.id;
     message.textContent = !saved ? '這筆行程已有較早同步的新版本，請查看最新版後再修改。'

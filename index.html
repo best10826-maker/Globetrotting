@@ -255,6 +255,7 @@
     }
   </style>
   <link rel="stylesheet" href="quiet.css">
+  <link rel="stylesheet" href="guide/editorial.css">
 </head>
 <body>
 
@@ -276,6 +277,7 @@
         <button class="nav-btn" data-tab="checklist" onclick="switchTab('checklist')">行前清單</button>
         <button class="nav-btn" data-tab="contacts" onclick="switchTab('contacts')">聯絡資料</button>
         <button class="nav-btn" data-tab="tools" onclick="switchTab('tools')">旅途工具</button>
+        <button class="nav-btn" data-tab="guide" onclick="openHeritageGuide(selectedSchedDay)">景點導覽</button>
         <button class="nav-btn" type="button" onclick="openGasModal(); document.getElementById('moreNav').open = false;">同步設定</button>
         <button class="nav-btn" type="button" id="installTrip">安裝 App</button>
       </div>
@@ -323,7 +325,7 @@
       <div id="map"></div>
       <div class="map-layers">
         <button class="active" onclick="setBaseLayer('dark', this)">暗黑圖</button>
-        <button onclick="setBaseLayer('sat', this)">衛星圖</button>
+        <button id="satelliteLayer" onclick="setBaseLayer('sat', this)">衛星圖</button>
         <button onclick="setBaseLayer('vector', this)">羊皮紙</button>
       </div>
       <div class="map-hud">
@@ -338,6 +340,7 @@
         </div>
         <div id="dayMapStops" aria-label="當日停靠點"></div>
         <div id="mapStopDetails" hidden></div>
+        <div id="heritageMapDetails" hidden></div>
         <details id="mapOptions"><summary>切換日期與整趟路線</summary>
           <div class="hud-btns">
             <button type="button" id="mapOverviewBtn" onclick="toggleMapOverview()" aria-pressed="false">整趟路線</button>
@@ -349,6 +352,28 @@
     </section>
 
     <!-- 2. 每日日程時間軸 -->
+    <section class="view-pane" id="view-guide" aria-labelledby="guideTitle">
+      <div class="guide-page">
+        <h2 id="guideTitle" tabindex="-1">景點導覽</h2>
+        <div class="guide-toolbar">
+          <label for="guideDay">導覽日期</label>
+          <select id="guideDay"></select>
+          <button class="icon-btn" id="guideBack" type="button">回當日行程</button>
+        </div>
+        <p id="guideStory"></p>
+        <p id="guideMessage" class="plan-status" role="status"></p>
+        <div class="guide-layout">
+          <div id="guideChoices">
+            <div id="guideSites" aria-label="可閱讀的景點"></div>
+            <details id="guideAlternatives">
+              <summary>當日備案</summary>
+              <div id="guideAlternativesList"></div>
+            </details>
+          </div>
+          <article id="guideArticle"></article>
+        </div>
+      </div>
+    </section>
     <section class="view-pane" id="view-schedule">
       <div class="container">
         <div class="section-header">
@@ -512,6 +537,9 @@
 
 <script src="planner.js"></script>
 <script src="itinerary.js"></script>
+<script src="guide/sites.js"></script>
+<script src="guide/photos.js"></script>
+<script src="guide/explorer.js"></script>
 <script src="trip-tools.js"></script>
 <script src="expenses.js"></script>
 <script src="pwa.js"></script>
@@ -831,8 +859,10 @@
   let map = null;
   let currentDayIdx = 0, progress = 0, isPlaying = false, lastFrame = null;
   let mapWholeTrip = false;
+  let heritageMapFocus = null;
   if (typeof L !== 'undefined') {
   map = L.map('map', { zoomControl: false }).setView([26.5, 31.8], 6);
+  map.createPane('heritageSpot').style.zIndex = '550';
   const streetPane = map.createPane('streetBasemap');
   streetPane.classList.add('street-map-pane');
   streetPane.style.zIndex = '200';
@@ -917,6 +947,7 @@
   }
 
   function renderMapStops(day, from, to) {
+    if (heritageMapFocus) return;
     const stops = itineraryState().items.filter(item => item.day === day.day && !item.cancelled)
       .sort((a, b) => a.time.localeCompare(b.time));
     const list = document.getElementById('dayMapStops');
@@ -955,11 +986,39 @@
   }
 
   function openDailyMap() {
+    heritageMapFocus = null;
+    document.getElementById('map').classList.remove('guide-map-focused');
+    document.getElementById('heritageMapDetails').hidden = true;
+    document.getElementById('dayMapStops').hidden = false;
     isPlaying = false;
     mapWholeTrip = false;
     updateMapControls();
     const selected = appData.Days.findIndex(day => day.day === selectedSchedDay);
     jumpToDay(selected < 0 ? 0 : selected);
+  }
+
+  function openHeritageMap(site) {
+    switchTab('map');
+    requestAnimationFrame(() => {
+      if (!document.getElementById('view-map').classList.contains('active')) return;
+      heritageMapFocus = site;
+      const details = document.getElementById('heritageMapDetails');
+      details.replaceChildren(node('strong', '', site.title),
+        planButton('回景點導覽', () => openHeritageGuide(heritageDay, heritageSite)),
+        planButton('回當日地圖', () => {
+          selectedSchedDay = heritageDay;
+          openDailyMap();
+        }));
+      details.hidden = false;
+      document.getElementById('map').classList.add('guide-map-focused');
+      document.getElementById('dayMapStops').hidden = true;
+      document.getElementById('mapStopDetails').hidden = true;
+      stopMarkers.clearLayers();
+      L.circleMarker(site.point, { pane: 'heritageSpot', radius: 8, color: '#fff5d6', weight: 3, fillColor: '#976523', fillOpacity: 1 })
+        .bindTooltip(site.title, { direction: 'top' }).addTo(stopMarkers);
+      setBaseLayer('sat', document.getElementById('satelliteLayer'));
+      map.setView(site.point, 16, { animate: false });
+    });
   }
 
   function toggleMapOverview() {
@@ -1000,7 +1059,7 @@
     requestAnimationFrame(animateMap);
   }
 
-  Object.assign(window, { renderMapRoutes, jumpToDay, setBaseLayer, togglePlay, toggleMapOverview, openDailyMap, animateMap });
+  Object.assign(window, { renderMapRoutes, jumpToDay, setBaseLayer, togglePlay, toggleMapOverview, openDailyMap, openHeritageMap, animateMap });
   } else {
     document.getElementById('map').textContent = '地圖載入失敗，請檢查網路；其他頁籤仍可使用。';
     document.querySelector('.map-layers').hidden = true;
@@ -1022,6 +1081,7 @@
     selectedSchedDay = Number(day.day);
     const overview = document.getElementById('dayOverviewCard');
     overview.replaceChildren(node('h3', '', `${tripDayLabel(tripStart, day.day)}｜${day.title}`), node('p', '', day.transport), node('p', '', day.tip));
+    if (egyptDayStory[day.day]) overview.append(planButton('當日景點與備案', () => openHeritageGuide(day.day)));
     const dailyPlan = plans.find(plan => plan.id === 'day-' + day.day);
     if (dailyPlan) {
       const confirmation = node('div', 'plan-actions itinerary-actions');
@@ -1044,6 +1104,8 @@
       footer.append(planButton('編輯', () => openItineraryEditor(s)));
       if (!s.cancelled) {
         footer.append(itineraryNavigation(s));
+        const guideKey = itineraryHeritageKey(s);
+        if (guideKey) footer.append(planButton('景點導覽', () => openHeritageGuide(s.day, guideKey)));
         if (isDayContact(s)) footer.append(planButton('聯絡資料', () => openItineraryContacts(s)));
       }
       const options = node('details', 'itinerary-options');
@@ -1270,6 +1332,7 @@
     renderContacts();
     renderPlanner();
     if (document.getElementById('view-tools').classList.contains('active')) renderTravelTools();
+    if (document.getElementById('view-guide').classList.contains('active')) renderHeritageGuide(true);
   }
 
   // Associate static labels with their inputs as well.
@@ -1283,6 +1346,7 @@
   initExpenses();
   initChecklist();
   initTripTools();
+  initHeritageGuide();
   initTripPwa();
   updateGasBadge();
   renderAll();
