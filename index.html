@@ -333,13 +333,18 @@
             <div class="hud-sub" id="hudSub">4人專屬休旅車接機</div>
           </div>
           <div class="hud-btns">
-            <button class="primary" id="playBtn" onclick="togglePlay()">暫停</button>
-            <button onclick="prevDay()">上一日</button>
-            <button onclick="nextDay()">下一日</button>
-            <button onclick="switchTab('schedule')">看時間表 </button>
+            <button onclick="switchTab('schedule')">看時間表</button>
           </div>
         </div>
-        <div class="day-pills" id="mapDayPills"></div>
+        <div id="dayMapStops" aria-label="當日停靠點"></div>
+        <div id="mapStopDetails" hidden></div>
+        <details id="mapOptions"><summary>切換日期與整趟路線</summary>
+          <div class="hud-btns">
+            <button type="button" id="mapOverviewBtn" onclick="toggleMapOverview()" aria-pressed="false">整趟路線</button>
+            <button type="button" id="playBtn" onclick="togglePlay()" aria-pressed="false">播放</button>
+          </div>
+          <div class="day-pills" id="mapDayPills"></div>
+        </details>
       </div>
     </section>
 
@@ -392,9 +397,10 @@
           </details>
           <details>
             <summary>換算匯率</summary>
+          <p class="plan-copy" id="rateUpdated"></p>
             <div class="rate-bar">
-              <span>1 USD = <input type="number" step="0.1" id="rateUsd" value="32.5" min="0.0001" onchange="renderBudget()" /> TWD</span>
-              <span>1 EGP = <input type="number" step="0.01" id="rateEgp" value="0.65" min="0.0001" onchange="renderBudget()" /> TWD</span>
+              <span>1 USD = <input type="number" step="any" id="rateUsd" value="32.5" min="0.0001" onchange="saveTripRates()" /> TWD</span>
+              <span>1 EGP = <input type="number" step="any" id="rateEgp" value="0.65" min="0.0001" onchange="saveTripRates()" /> TWD</span>
             </div>
           </details>
         </div>
@@ -405,16 +411,18 @@
     <section class="view-pane" id="view-checklist">
       <div class="container">
         <div class="section-header">
-          <h2>行前重要通知 ＆ 應備清單</h2>
+          <h2>行前清單</h2>
           <button class="add-btn" onclick="openModal('checklist')">新增清單項目</button>
         </div>
+        <div class="plan-filters"><label for="checklistMember">我的身分</label><select id="checklistMember"></select></div>
+        <p class="plan-status" id="checklistHint"></p>
         <div class="card">
-          <h3 style="font-size:14px; color:var(--nile); margin-bottom:8px;">埃及行前必讀通知</h3>
-          <div id="noticeList"></div>
+          <h3>我的清單</h3>
+          <div id="packingList"></div>
         </div>
         <div class="card">
-          <h3 style="font-size:14px; color:var(--gold); margin-bottom:8px;">隨身與行李打勾清單</h3>
-          <div id="packingList"></div>
+          <h3>全團共用</h3>
+          <div id="noticeList"></div>
         </div>
       </div>
     </section>
@@ -440,8 +448,8 @@
         </div>
 
         <div class="card">
-          <h3 style="font-size:15px; color:var(--gold); margin-bottom:4px;">殺價 ＆ 小費三幣即時換算器</h3>
-          <p style="font-size:12px; color:var(--muted);">輸入任一幣別，立刻換算其他兩種幣別（防止市集報價搞混）</p>
+          <h3>匯率換算</h3>
+          <p class="plan-copy" id="toolsRateUpdated"></p>
           <div class="calc-grid">
             <div class="calc-field">
               <label>埃鎊 (EGP)</label>
@@ -456,11 +464,22 @@
               <input type="number" id="calcTwd" placeholder="65" oninput="convertCurrency('TWD')" />
             </div>
           </div>
-          <p style="font-size:11.5px; color:var(--muted); margin-top:10px;">小費行情參考：飯店提行李/房務約 20-50 EGP（或 $1 USD）、廁所清潔員約 10-20 EGP、包車司機/導遊依約定按天計算。</p>
+          <button class="ledger-action" type="button" onclick="switchTab('budget'); document.getElementById('rateUpdated').closest('details').open = true; document.getElementById('rateUsd').focus();">調整匯率</button>
         </div>
 
         <div class="card">
-          <h3 style="font-size:15px; color:var(--gold); margin-bottom:8px;">實用阿拉伯語大字卡（可直接拿給當地人看）</h3>
+          <h3 id="toolAddressTitle">當日地址大字卡</h3>
+          <div class="plan-actions" id="toolAddresses"></div>
+        </div>
+
+        <div class="card">
+          <h3>緊急聯絡</h3>
+          <p class="plan-copy">駐約旦代表處（兼轄埃及）</p>
+          <div class="plan-actions"><a class="mini-btn" href="tel:+962795552605">+962 79 555 2605</a>
+            <a class="nav-link" href="https://www.boca.gov.tw/sp-foof-countrycp-02-244-28874-1.html" target="_blank" rel="noopener noreferrer">外交部領事事務局</a></div>
+        </div>
+
+        <details class="card"><summary>常用阿拉伯語</summary>
           <div class="phrase-card">
             <div><div style="font-weight:700;">不要，謝謝（婉拒兜售神句）</div><div style="font-size:12px;color:var(--muted);">La, Shukran (拉・舒克蘭)</div></div>
             <div class="phrase-ar">لا، شكراً</div>
@@ -481,7 +500,7 @@
             <div><div style="font-weight:700;">你好 / 謝謝</div><div style="font-size:12px;color:var(--muted);">Salam Alaykum / Shukran</div></div>
             <div class="phrase-ar">السلام عليكم / شكراً</div>
           </div>
-        </div>
+        </details>
       </div>
     </section>
   </main>
@@ -493,6 +512,7 @@
 
 <script src="planner.js"></script>
 <script src="itinerary.js"></script>
+<script src="trip-tools.js"></script>
 <script src="expenses.js"></script>
 <script src="pwa.js"></script>
 <script>
@@ -794,11 +814,13 @@
     moreNav.open = false;
     moreLabel.textContent = activeButton.closest('details') ? activeButton.textContent : '更多';
     if (tabName === 'contacts') renderContacts();
+    if (tabName === 'checklist') renderChecklist();
+    if (tabName === 'tools') renderTravelTools();
     if (tabName === 'map' && map) {
       requestAnimationFrame(() => {
+        if (!document.getElementById('view-map').classList.contains('active')) return;
         map.invalidateSize();
-        const d = appData.Days[currentDayIdx];
-        map.fitBounds(L.latLngBounds([[d.from_lat, d.from_lng], [d.to_lat, d.to_lng]]).pad(0.65), { maxZoom: 8, animate: false });
+        openDailyMap();
       });
     }
   }
@@ -807,7 +829,8 @@
   // 4. LEAFLET MAP ANIMATION
   // ========================
   let map = null;
-  let currentDayIdx = 0, progress = 0, isPlaying = true, lastFrame = null;
+  let currentDayIdx = 0, progress = 0, isPlaying = false, lastFrame = null;
+  let mapWholeTrip = false;
   if (typeof L !== 'undefined') {
   map = L.map('map', { zoomControl: false }).setView([26.5, 31.8], 6);
   const streetPane = map.createPane('streetBasemap');
@@ -847,6 +870,7 @@
 
   const modeColors = { car: '#eab308', train: '#f97316', cruise: '#38bdf8', flight: '#c084fc' };
   let routeLines = [];
+  const stopMarkers = L.layerGroup().addTo(map);
   const activeLine = L.polyline([], { color: '#ffffff', weight: 5, opacity: 0.9 }).addTo(map);
   const vehicleIcon = L.divIcon({ className: 'vehicle-marker', iconSize: [14, 14], iconAnchor: [7, 7] });
   const vehicleMarker = L.marker([30.1114, 31.4139], { icon: vehicleIcon, zIndexOffset: 1000 }).addTo(map);
@@ -873,10 +897,14 @@
     const d = appData.Days[idx];
     if (!d) return;
     selectedSchedDay = Number(d.day);
-    document.getElementById('hudTitle').innerText = plainText(`Day ${d.day}｜${d.title}`);
+    document.getElementById('hudTitle').textContent = plainText(`${tripDayLabel(planState().tripStart, d.day)}｜${d.title}`);
     document.getElementById('hudSub').textContent = plainText(d.transport);
     document.querySelectorAll('.day-pill').forEach((p, i) => p.classList.toggle('active', i === idx));
-    routeLines.forEach((l, i) => l.setStyle({ opacity: i === idx ? 0.95 : 0.3, weight: i === idx ? 5 : 3 }));
+    routeLines.forEach((line, i) => {
+      if (mapWholeTrip || i === idx) line.addTo(map);
+      else map.removeLayer(line);
+      line.setStyle({ opacity: i === idx ? 0.95 : 0.45, weight: i === idx ? 5 : 3 });
+    });
 
     const from = [Number(d.from_lat), Number(d.from_lng)];
     const to = [Number(d.to_lat), Number(d.to_lng)];
@@ -884,18 +912,66 @@
     vehicleMarker.setLatLng(from);
     activeLine.setStyle({ color: modeColors[d.mode] || '#eab308' });
     activeLine.setLatLngs([from]);
-    if (document.getElementById('view-map').classList.contains('active')) {
-      map.flyToBounds(L.latLngBounds([from, to]).pad(0.65), { duration: 0.8, maxZoom: 8 });
-    }
+    if (document.getElementById('view-map').classList.contains('active')) renderMapStops(d, from, to);
     renderSchedule();
+  }
+
+  function renderMapStops(day, from, to) {
+    const stops = itineraryState().items.filter(item => item.day === day.day && !item.cancelled)
+      .sort((a, b) => a.time.localeCompare(b.time));
+    const list = document.getElementById('dayMapStops');
+    const panel = document.getElementById('mapStopDetails');
+    list.replaceChildren();
+    panel.hidden = true;
+    stopMarkers.clearLayers();
+    const points = [from, to];
+    for (const stop of stops) {
+      const showStop = () => {
+        const title = node('p', '', [stop.time, stop.spot].filter(Boolean).join(' · '));
+        panel.replaceChildren(title, itineraryNavigation(stop), planButton('關閉', () => { panel.hidden = true; }));
+        panel.hidden = false;
+      };
+      list.append(planButton(stop.spot, showStop, 'map-stop-link'));
+      if (!stop.lat || !stop.lng) continue;
+      const point = [Number(stop.lat), Number(stop.lng)];
+      if (!point.every(Number.isFinite) || Math.abs(point[0]) > 90 || Math.abs(point[1]) > 180) continue;
+      const marker = L.marker(point, { title: plainText(stop.spot),
+        icon: L.divIcon({ className: 'map-stop-marker', iconSize: [12, 12], iconAnchor: [6, 6] }) });
+      points.push(point);
+      marker.on('click', showStop).addTo(stopMarkers);
+    }
+    if (!stops.length) list.append(node('span', '', '當日尚無停靠點'));
+    const bounds = L.latLngBounds(points);
+    if (mapWholeTrip) routeLines.forEach(line => bounds.extend(line.getBounds()));
+    map.fitBounds(bounds.pad(0.2), { maxZoom: mapWholeTrip ? 8 : 11, animate: false,
+      paddingTopLeft: [24, 32], paddingBottomRight: [24, Math.min(map.getSize().y / 3, 170)] });
+  }
+
+  function updateMapControls() {
+    const button = document.getElementById('playBtn');
+    button.textContent = isPlaying ? '暫停' : '播放';
+    button.setAttribute('aria-pressed', String(isPlaying));
+    document.getElementById('mapOverviewBtn').setAttribute('aria-pressed', String(mapWholeTrip));
+  }
+
+  function openDailyMap() {
+    isPlaying = false;
+    mapWholeTrip = false;
+    updateMapControls();
+    const selected = appData.Days.findIndex(day => day.day === selectedSchedDay);
+    jumpToDay(selected < 0 ? 0 : selected);
+  }
+
+  function toggleMapOverview() {
+    mapWholeTrip = !mapWholeTrip;
+    updateMapControls();
+    jumpToDay(currentDayIdx);
   }
 
   function togglePlay() {
     isPlaying = !isPlaying;
-    document.getElementById('playBtn').textContent = isPlaying ? '暫停' : '播放';
+    updateMapControls();
   }
-  function nextDay() { jumpToDay((currentDayIdx + 1) % appData.Days.length); }
-  function prevDay() { jumpToDay((currentDayIdx - 1 + appData.Days.length) % appData.Days.length); }
 
   function animateMap(timestamp) {
     const delta = lastFrame == null ? 0 : Math.min(timestamp - lastFrame, 100);
@@ -924,7 +1000,7 @@
     requestAnimationFrame(animateMap);
   }
 
-  Object.assign(window, { renderMapRoutes, jumpToDay, setBaseLayer, togglePlay, nextDay, prevDay, animateMap });
+  Object.assign(window, { renderMapRoutes, jumpToDay, setBaseLayer, togglePlay, toggleMapOverview, openDailyMap, animateMap });
   } else {
     document.getElementById('map').textContent = '地圖載入失敗，請檢查網路；其他頁籤仍可使用。';
     document.querySelector('.map-layers').hidden = true;
@@ -953,6 +1029,7 @@
       confirmation.append(node('span', 'plan-meta', count + ' / 4 已確認'));
       if (traveler) confirmation.append(planButton(approved(dailyPlan, traveler) ? '撤回確認' : '確認當日行程', () =>
         savePlanEvent({ type: 'vote', id: dailyPlan.id, revision: revisionFor(dailyPlan), approved: !approved(dailyPlan, traveler) })));
+      if (map) confirmation.append(planButton('看當日地圖', () => switchTab('map')));
       overview.append(confirmation);
     }
     const { items, conflicts } = itineraryState();
@@ -996,28 +1073,6 @@
     renderSchedule();
   }
 
-  function renderChecklist() {
-    const renderRow = c => {
-      const checked = c.checked === true || String(c.checked).toUpperCase() === 'TRUE';
-      const row = node('label', 'chk-item' + (checked ? ' done' : ''));
-      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = checked;
-      checkbox.addEventListener('change', () => toggleCheckItem(c.id, checkbox.checked));
-      const details = node('div');
-      details.append(node('div', 'chk-title', `[${c.category}] ${c.item} (${c.owner})`), node('div', 'chk-note', c.note || ''));
-      row.append(checkbox, details);
-      return row;
-    };
-    document.getElementById('noticeList').replaceChildren(...appData.Checklist.filter(c => c.section === '行前通知').map(renderRow));
-    document.getElementById('packingList').replaceChildren(...appData.Checklist.filter(c => c.section !== '行前通知' && c.section !== PLAN_SECTION).map(renderRow));
-  }
-
-  async function toggleCheckItem(id, checked) {
-    const item = appData.Checklist.find(c => c.id === id);
-    if (item) item.checked = checked;
-    renderChecklist();
-    await pushToGas({ action: 'toggle_check', tab: 'Checklist', id, checked });
-  }
-
   function renderContacts() {
     const { tripStart } = planState();
     const select = document.getElementById('contactsDay');
@@ -1053,6 +1108,7 @@
   }
 
   function convertCurrency(source) {
+    lastCurrencySource = source;
     const { USD: rateUsd, EGP: rateEgp } = getRates();
     const egpEl = document.getElementById('calcEgp');
     const usdEl = document.getElementById('calcUsd');
@@ -1118,11 +1174,10 @@
     const box = document.getElementById('modalContent');
     if (type === 'checklist') {
       box.innerHTML = `
-        <h3>新增行前通知 / 應備清單</h3>
-        <div class="form-group"><label>區塊</label><select id="c_sec"><option>應備清單</option><option>行前通知</option></select></div>
-        <div class="form-group"><label>分類</label><input type="text" id="c_cat" value="共用物品" /></div>
+        <h3>新增清單項目</h3>
+        <div class="form-group"><label>清單</label><select id="c_sec"><option>全團共用</option><option>我的清單</option></select></div>
         <div class="form-group"><label>項目內容</label><input type="text" id="c_item" placeholder="例如：多孔延長線、泡麵" /></div>
-        <div class="form-group"><label>負責 / 對象</label><input type="text" id="c_owner" value="全員" /></div>
+        <div class="form-group" id="newChecklistOwner"><label>負責人</label><select id="c_owner"></select></div>
         <div class="form-group"><label>備註</label><input type="text" id="c_note" placeholder="選填" /></div>
         <div class="modal-actions">
           <button class="icon-btn" onclick="closeModal()">取消</button>
@@ -1144,6 +1199,12 @@
         </div>
       `;
     }
+    if (type === 'checklist') {
+      setOptions(document.getElementById('c_owner'), [['', '未指派'], ...travelerIds.map(id => [id, travelerNames[id]])], '');
+      document.getElementById('c_sec').onchange = event => {
+        document.getElementById('newChecklistOwner').hidden = event.target.value === '我的清單';
+      };
+    }
     showModal();
   }
 
@@ -1164,12 +1225,14 @@
 
   async function submitForm(type) {
     if (type === 'checklist') {
+      const mine = document.getElementById('c_sec').value === '我的清單';
+      if (mine && !traveler) return alert('請先選擇旅伴身分。');
       const rec = {
         id: 'C' + crypto.randomUUID(),
-        section: document.getElementById('c_sec').value,
-        category: document.getElementById('c_cat').value.trim() || '共用',
+        section: '應備清單',
+        category: mine ? '個人' : '共用',
         item: document.getElementById('c_item').value.trim(),
-        owner: document.getElementById('c_owner').value.trim() || '全員',
+        owner: mine ? '個人:' + traveler : document.getElementById('c_owner').value || '全員',
         checked: false,
         note: document.getElementById('c_note').value.trim()
       };
@@ -1206,6 +1269,7 @@
     renderChecklist();
     renderContacts();
     renderPlanner();
+    if (document.getElementById('view-tools').classList.contains('active')) renderTravelTools();
   }
 
   // Associate static labels with their inputs as well.
@@ -1214,11 +1278,11 @@
   });
   for (const id of ['rateUsd', 'rateEgp']) document.getElementById(id).setAttribute('aria-label', id === 'rateUsd' ? '美金兌台幣匯率' : '埃鎊兌台幣匯率');
   document.getElementById('playBtn').setAttribute('aria-label', '播放或暫停路線');
-  document.querySelector('[onclick="prevDay()"]').setAttribute('aria-label', '前一天');
-  document.querySelector('[onclick="nextDay()"]').setAttribute('aria-label', '下一天');
   // Boot
   initPlanner();
   initExpenses();
+  initChecklist();
+  initTripTools();
   initTripPwa();
   updateGasBadge();
   renderAll();

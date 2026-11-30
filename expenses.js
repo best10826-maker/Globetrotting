@@ -1,4 +1,5 @@
 const EXPENSE_NOTE_PREFIX = '旅誌記帳 v1 ';
+const expenseCategories = ['住宿', '交通', '餐飲', '門票與活動', '購物', '小費', '其他'];
 let expenseView = 'estimates';
 let remoteExpenses = [];
 let inboxUrl = '';
@@ -73,7 +74,7 @@ function budgetRow(row, label) {
   const element = node('div', 'ledger-row');
   const main = node('div');
   main.append(node('div', 'exp-title', expense.item));
-  const meta = [label, pending && '待同步'].filter(Boolean).join(' · ');
+  const meta = [label, expenseCategories.includes(expense.category) && expense.category, pending && '待同步'].filter(Boolean).join(' · ');
   if (meta) main.append(node('div', 'exp-meta', meta));
   if (details.note) {
     const note = node('details', 'ledger-note');
@@ -141,10 +142,24 @@ function renderBudget() {
     renderSharedExpenses(rows.filter(row => row.actual), names);
   } else {
     const estimates = rows.filter(row => !row.actual && (showAll || row.owner === traveler));
+    const paidByEstimate = new Map();
+    for (const row of rows) {
+      if (!row.actual || !row.details.estimateId) continue;
+      paidByEstimate.set(row.details.estimateId, (paidByEstimate.get(row.details.estimateId) || 0) + row.twd);
+    }
     byId('expenseListTitle').textContent = showAll ? '全團預估' : '我負責的預算';
     byId('budgetTotal').textContent = twdMoney(estimates.reduce((sum, row) => sum + row.twd, 0));
     const section = node('div', 'ledger-section');
-    estimates.reverse().forEach(row => section.append(budgetRow(row, showAll ? names[row.owner] || '未指定負責人' : '')));
+    estimates.reverse().forEach(row => {
+      const paid = paidByEstimate.get(row.expense.id);
+      const difference = (paid ?? 0) - row.twd;
+      const label = [showAll && (names[row.owner] || '未指定負責人'), paid != null && ('實支 ' + twdMoney(paid) + ' · ' +
+        (difference === 0 ? '符合預估' : (difference > 0 ? '超出 ' : '低於 ') + twdMoney(Math.abs(difference))))].filter(Boolean).join(' · ');
+      const entry = budgetRow(row, label);
+      entry.firstElementChild.append(planButton(paid == null ? '記實支' : '再記實支',
+        () => openBudgetEntry(row.expense), 'ledger-action'));
+      section.append(entry);
+    });
     list.append(section);
     if (!estimates.length) list.append(node('p', 'ledger-empty', '還沒有負責的預算項目。'));
   }
@@ -219,9 +234,9 @@ function suggestTransfers(balances) {
   return transfers;
 }
 
-function openBudgetEntry() {
-  const estimate = expenseView === 'estimates';
-  const title = estimate ? '新增預算' : '記一筆花費';
+function openBudgetEntry(sourceEstimate = null) {
+  const estimate = !sourceEstimate && expenseView === 'estimates';
+  const title = estimate ? '新增預算' : sourceEstimate ? '登記預算實支' : '記一筆花費';
   const box = document.getElementById('modalContent');
   box.innerHTML = `<h3 id="budgetEntryTitle">${title}</h3>
     <form method="post" aria-labelledby="budgetEntryTitle">
@@ -232,7 +247,8 @@ function openBudgetEntry() {
       </div>
       ${estimate ? '<div class="form-group"><label for="e_member">負責人</label><select id="e_member" name="member" required></select></div>' :
         '<div class="plan-form-grid"><div class="form-group"><label for="e_date">日期</label><input id="e_date" name="date" type="date" required></div><div class="form-group"><label for="e_day">行程日</label><select id="e_day" name="day" aria-describedby="expenseDayHelp"></select></div></div><div id="expenseDayHelp" class="budget-date-help"></div><div class="form-group" id="expenseMemberField"><label for="e_member">付款人</label><select id="e_member" name="member" required></select></div>'}
-      <details class="budget-form-extra"><summary>${estimate ? '加備註' : '分攤與備註'}</summary>
+      <details class="budget-form-extra"><summary>${estimate ? '分類與備註' : '分類、分攤與備註'}</summary>
+        <div class="form-group"><label for="e_category">分類（選填）</label><select id="e_category" name="category"></select></div>
         ${estimate ? '' : '<fieldset id="splitPeople"><legend>一起分攤的旅伴</legend><button id="splitAll" class="icon-btn" type="button">四人均分</button></fieldset>'}
         <div class="form-group"><label for="e_note">備註</label><input id="e_note" name="note" maxlength="500"></div>
       </details>
@@ -243,10 +259,13 @@ function openBudgetEntry() {
   const members = form.elements.member;
   const { names, tripStart } = planState();
   setOptions(members, [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
-  form.elements.currency.value = estimate ? 'TWD' : 'EGP';
+  const category = expenseCategories.includes(sourceEstimate?.category) ? sourceEstimate.category : '';
+  setOptions(form.elements.category, [['', '未分類'], ...expenseCategories.map(value => [value, value])], category);
+  form.elements.namedItem('item').value = sourceEstimate?.item || '';
+  form.elements.currency.value = sourceEstimate?.currency || (estimate ? 'TWD' : 'EGP');
   if (!estimate) {
     form.elements.date.value = localExpenseDate();
-    document.getElementById('expenseMemberField').hidden = Boolean(traveler);
+    document.getElementById('expenseMemberField').hidden = Boolean(traveler) && !sourceEstimate;
     const dateInput = form.elements.date;
     const dayInput = form.elements.day;
     const tripDates = new Map(appData.Days.map(day => [String(day.day), tripDayDate(tripStart, day.day)]));
@@ -297,11 +316,12 @@ function openBudgetEntry() {
     const rate = ({TWD:1, ...getRates()})[currency];
     const record = {
       id: 'E' + crypto.randomUUID(), item, amount, currency,
-      phase: estimate ? '行前預算' : '實際支出', category: estimate ? '預算' : '個人記帳',
+      phase: estimate ? '行前預算' : '實際支出', category: values.get('category') || '未分類',
       payer: estimate ? '公費' : id, split_among: people.join('|'),
       rate_to_twd: rate, twd_total: Math.round(amount * rate),
       note: EXPENSE_NOTE_PREFIX + JSON.stringify({
         author: traveler || id, ...(estimate ? { owner: id } : { date: values.get('date'), day: values.get('day') }),
+        ...(sourceEstimate ? { estimateId: sourceEstimate.id } : {}),
         rate, createdAt: new Date().toISOString(), note: String(values.get('note')).trim()
       })
     };
@@ -332,7 +352,7 @@ function initExpenses() {
       renderBudget();
     };
   }
-  document.getElementById('budgetAdd').onclick = openBudgetEntry;
+  document.getElementById('budgetAdd').onclick = () => openBudgetEntry();
   document.getElementById('budgetShowAll').onchange = renderBudget;
   document.getElementById('budgetMember').onchange = event => {
     traveler = event.target.value;
