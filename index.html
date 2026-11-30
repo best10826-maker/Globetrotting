@@ -350,12 +350,14 @@
           <h2>每日詳細日程時間軸</h2>
           <div class="plan-actions">
             <button class="icon-btn" type="button" onclick="openTripDates()">行程日期</button>
-            <button class="add-btn" onclick="openModal('schedule')">同伴補充行程/備註</button>
+            <button class="add-btn" type="button" onclick="openItineraryEditor()">新增行程</button>
           </div>
         </div>
         <div class="day-selector" id="schedDayTabs"></div>
         <div class="card" id="dayOverviewCard" style="border-color: var(--border); background: rgba(234,179,8,0.06);"></div>
+        <p class="plan-status" id="scheduleMessage" role="status"></p>
         <div id="timelineContainer"></div>
+        <details id="cancelledItinerary" hidden><summary>已取消的行程</summary><div id="cancelledItineraryList"></div></details>
       </div>
     </section>
 
@@ -421,10 +423,12 @@
     <section class="view-pane" id="view-contacts">
       <div class="container">
         <div class="section-header">
-          <h2>聯絡人、飯店阿拉伯文地址 ＆ 憑證</h2>
-          <button class="add-btn" onclick="openModal('contact')">新增聯絡/保單憑證</button>
+          <h2>聯絡資料</h2>
+          <button class="icon-btn" onclick="openModal('contact')">新增一般聯絡</button>
         </div>
-        <div id="contactsList"></div>
+        <div class="plan-filters"><label for="contactsDay">查看日期</label><select id="contactsDay"></select></div>
+        <div id="dayContacts"></div>
+        <details class="card"><summary>一般聯絡資料</summary><div id="contactsList"></div></details>
       </div>
     </section>
 
@@ -488,6 +492,7 @@
   </dialog>
 
 <script src="planner.js"></script>
+<script src="itinerary.js"></script>
 <script src="expenses.js"></script>
 <script src="pwa.js"></script>
 <script>
@@ -788,6 +793,7 @@
     if (moreNav.contains(document.activeElement)) moreLabel.focus();
     moreNav.open = false;
     moreLabel.textContent = activeButton.closest('details') ? activeButton.textContent : '更多';
+    if (tabName === 'contacts') renderContacts();
     if (tabName === 'map' && map) {
       requestAnimationFrame(() => {
         map.invalidateSize();
@@ -929,7 +935,7 @@
   // 5. RENDER OTHER TABS
   // ========================
   function renderSchedule() {
-    const { tripStart } = planState();
+    const { items: plans, tripStart, approved, revisionFor } = planState();
     const tabs = document.getElementById('schedDayTabs');
     tabs.replaceChildren(...appData.Days.map(d => {
       const button = node('button', 'day-chip' + (d.day === selectedSchedDay ? ' active' : ''), tripDayLabel(tripStart, d.day));
@@ -940,26 +946,53 @@
     selectedSchedDay = Number(day.day);
     const overview = document.getElementById('dayOverviewCard');
     overview.replaceChildren(node('h3', '', `${tripDayLabel(tripStart, day.day)}｜${day.title}`), node('p', '', day.transport), node('p', '', day.tip));
-    const items = appData.Schedule.filter(s => Number(s.day) === selectedSchedDay).sort((a,b) => String(a.time).localeCompare(String(b.time)));
+    const dailyPlan = plans.find(plan => plan.id === 'day-' + day.day);
+    if (dailyPlan) {
+      const confirmation = node('div', 'plan-actions itinerary-actions');
+      const count = travelerIds.filter(id => approved(dailyPlan, id)).length;
+      confirmation.append(node('span', 'plan-meta', count + ' / 4 已確認'));
+      if (traveler) confirmation.append(planButton(approved(dailyPlan, traveler) ? '撤回確認' : '確認當日行程', () =>
+        savePlanEvent({ type: 'vote', id: dailyPlan.id, revision: revisionFor(dailyPlan), approved: !approved(dailyPlan, traveler) })));
+      overview.append(confirmation);
+    }
+    const { items, conflicts } = itineraryState();
+    const selected = items.filter(s => s.day === selectedSchedDay).sort((a, b) => a.time.localeCompare(b.time));
     const container = document.getElementById('timelineContainer');
-    container.replaceChildren(...items.map(s => {
-      const card = node('div', 'card timeline-item');
+    const renderItem = s => {
+      const card = node('article', 'card timeline-item');
+      card.dataset.itineraryId = s.id;
       const top = node('div', 'tl-top');
-      top.append(node('span', 'tl-time', '' + (s.time || '彈性時間')), node('span', 'tl-cat', s.category || '行程'));
-      const footer = node('div', 'tl-footer');
-      const link = node('a', 'nav-link', 'Google Maps 導航');
-      const coordinates = s.lat !== '' && s.lng !== '' && s.lat != null && s.lng != null && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng));
-      link.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(coordinates ? `${Number(s.lat)},${Number(s.lng)}` : s.spot + ' Egypt');
-      link.target = '_blank'; link.rel = 'noopener noreferrer';
-      footer.append(node('span', '', '編輯者：' + (s.added_by || '同伴')), link);
+      top.append(node('span', 'tl-time', s.time || '彈性時間'), node('span', 'tl-cat', s.category || '行程'));
+      const footer = node('div', 'plan-actions itinerary-actions');
+      footer.append(planButton('編輯', () => openItineraryEditor(s)));
+      if (!s.cancelled) {
+        footer.append(itineraryNavigation(s));
+        if (isDayContact(s)) footer.append(planButton('聯絡資料', () => openItineraryContacts(s)));
+      }
+      const options = node('details', 'itinerary-options');
+      options.append(node('summary', '', '更多操作'));
+      const optionActions = node('div', 'plan-actions itinerary-actions');
+      if (!s.cancelled && s.backup) optionActions.append(planButton('改用備案：' + s.backup.spot, () => changeItinerary(s, 'backup')));
+      optionActions.append(planButton(s.cancelled ? '恢復行程' : '取消行程', () => changeItinerary(s, 'cancel')));
+      options.append(optionActions);
       card.append(top, node('div', 'tl-spot', s.spot), node('div', 'tl-note', s.note || ''), footer);
+      if (s.address && !s.cancelled) card.append(node('p', 'plan-meta itinerary-address', s.address));
+      card.append(options);
       return card;
-    }));
-    if (!items.length) container.append(node('div', 'card', '這一天尚無細部時間表，點右上角「同伴補充行程」新增！'));
+    };
+    const active = selected.filter(item => !item.cancelled);
+    const cancelled = selected.filter(item => item.cancelled);
+    container.replaceChildren(...active.map(renderItem));
+    if (!active.length) container.append(node('div', 'card', '這一天還沒有安排。'));
+    document.getElementById('cancelledItinerary').hidden = !cancelled.length;
+    document.getElementById('cancelledItineraryList').replaceChildren(...cancelled.map(renderItem));
+    const rejected = conflicts.filter(event => event.editor === traveler && event.day === selectedSchedDay);
+    if (rejected.length) container.append(node('p', 'plan-status', '有先前的行程修改未套用，因為旅伴已先同步更新。'));
   }
 
   function selectSchedDay(dayNum) {
     selectedSchedDay = Number(dayNum);
+    contactsDay = String(selectedSchedDay);
     renderSchedule();
   }
 
@@ -986,6 +1019,14 @@
   }
 
   function renderContacts() {
+    const { tripStart } = planState();
+    const select = document.getElementById('contactsDay');
+    const selected = contactsDay || String(selectedSchedDay);
+    setOptions(select, appData.Days.map(day => [String(day.day), tripDayLabel(tripStart, day.day)]), selected);
+    select.onchange = () => { contactsDay = select.value; renderContacts(); };
+    const visits = itineraryState().items.filter(item => !item.cancelled && String(item.day) === selected && isDayContact(item));
+    document.getElementById('dayContacts').replaceChildren(...visits.map(renderDayContact));
+    if (!visits.length) document.getElementById('dayContacts').append(node('p', 'card plan-copy', '這一天還沒有住宿、接送或集合聯絡資料。'));
     document.getElementById('contactsList').replaceChildren(...appData.Contacts.map(k => {
       const card = node('div', 'card');
       card.append(node('div', 'tl-top', `${k.type} ｜ ${k.booking_ref || ''}`), node('h3', '', k.title), node('p', 'exp-meta', k.subtitle || ''));
@@ -1075,21 +1116,7 @@
 
   function openModal(type) {
     const box = document.getElementById('modalContent');
-    if (type === 'schedule') {
-      box.innerHTML = `
-        <h3>同伴補充日程時間點 (Day ${selectedSchedDay})</h3>
-        <div class="form-group"><label>天數</label><input type="number" id="f_day" min="1" max="10" value="${selectedSchedDay}" /></div>
-        <div class="form-group"><label>時間 (如 14:30)</label><input type="text" id="f_time" placeholder="14:30" /></div>
-        <div class="form-group"><label>地點 / 活動名稱</label><input type="text" id="f_spot" placeholder="例如：克婁巴特拉餐廳吃烤肉" /></div>
-        <div class="form-group"><label>分類</label><select id="f_cat"><option>景點</option><option>餐飲</option><option>交通</option><option>購物</option><option>體驗</option><option>住宿</option></select></div>
-        <div class="form-group"><label>備註 / 門票或提醒</label><textarea id="f_note" rows="2" placeholder="輸入注意事項或 Google 評價重點"></textarea></div>
-        <div class="form-group"><label for="f_by">編輯者</label><select id="f_by"></select></div>
-        <div class="modal-actions">
-          <button class="icon-btn" onclick="closeModal()">取消</button>
-          <button class="add-btn" onclick="submitForm('schedule')">送出並同步</button>
-        </div>
-      `;
-    } else if (type === 'checklist') {
+    if (type === 'checklist') {
       box.innerHTML = `
         <h3>新增行前通知 / 應備清單</h3>
         <div class="form-group"><label>區塊</label><select id="c_sec"><option>應備清單</option><option>行前通知</option></select></div>
@@ -1117,9 +1144,6 @@
         </div>
       `;
     }
-    if (type === 'schedule') {
-      setOptions(document.getElementById('f_by'), [['', '選擇旅伴'], ...travelerIds.map(id => [id, travelerNames[id]])], traveler);
-    }
     showModal();
   }
 
@@ -1139,27 +1163,7 @@
   }
 
   async function submitForm(type) {
-    if (type === 'schedule') {
-      const rec = {
-        id: 'S' + crypto.randomUUID(),
-        day: Number(document.getElementById('f_day').value) || selectedSchedDay,
-        time: document.getElementById('f_time').value.trim() || '彈性',
-        spot: document.getElementById('f_spot').value.trim(),
-        category: document.getElementById('f_cat').value,
-        note: document.getElementById('f_note').value.trim(),
-        lat: '', lng: '',
-        added_by: travelerNames[document.getElementById('f_by').value]
-      };
-      if (!rec.spot) return alert("請填寫地點名稱");
-      if (!rec.added_by) return alert('請選擇編輯者。');
-      if (!Number.isInteger(rec.day) || !appData.Days.some(d => Number(d.day) === rec.day)) return alert('請選擇有效的行程天數');
-      if (rec.time !== '彈性' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(rec.time)) return alert('請使用 HH:mm 時間格式');
-      appData.Schedule.push(rec);
-      selectedSchedDay = rec.day;
-      renderSchedule();
-      closeModal();
-      await pushToGas({ action: 'append', tab: 'Schedule', record: rec });
-    } else if (type === 'checklist') {
+    if (type === 'checklist') {
       const rec = {
         id: 'C' + crypto.randomUUID(),
         section: document.getElementById('c_sec').value,

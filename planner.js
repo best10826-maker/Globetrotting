@@ -1,6 +1,6 @@
 const PLAN_SECTION = '四人規劃台 v1';
 const planKinds = ['行前準備', '飯店住宿', '交通接駁', '行程體驗'];
-const planStates = ['待比較', '待預訂', '已預訂', '已完成'];
+const planStates = ['待決定', '待預訂', '已預訂', '已完成'];
 const travelerNames = Object.freeze({ '1': 'Evan', '2': 'Summer', '3': 'Neo', '4': 'Tits' });
 const travelerIds = Object.keys(travelerNames);
 const planDefaults = [
@@ -17,6 +17,7 @@ const planElement = id => document.getElementById(id);
 let traveler = '';
 let plannerMessage = '';
 let planExpandedList = false;
+let plannerTraveler = '';
 
 function addCalendarDays(date, days = 0) {
   if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) return '';
@@ -46,7 +47,7 @@ function tripDayLabel(start, day) {
 function planState() {
   const dailyPlans = appData.Days.map(d => ['day-' + d.day, '行程體驗', '確認 Day ' + d.day + ' 日程', '4', String(d.day), d.title]);
   const items = new Map([...planDefaults, ...dailyPlans].map(([id, kind, title, owner, day, details]) => [
-    id, { id, kind, title, owner, day, details, status: '待比較', revision: 'base' }
+    id, { id, kind, title, owner, day, details, status: '待決定', revision: 'base' }
   ]));
   const votes = new Map();
   let tripStart = '';
@@ -58,16 +59,18 @@ function planState() {
     if (!entry || !travelerIds.includes(row.owner)) continue;
     if (entry.type === 'trip-date' && addCalendarDays(entry.date)) {
       tripStart = entry.date;
-    } else if (entry.type === 'item' && typeof entry.id === 'string' && typeof entry.title === 'string'
-      && planKinds.includes(entry.kind) && planStates.includes(entry.status)) {
-      items.set(entry.id, { ...entry, revision: row.id, editor: row.owner, updatedAt: entry.at });
+    } else if (entry.type === 'item' && typeof entry.id === 'string' && typeof entry.title === 'string' && planKinds.includes(entry.kind)) {
+      const status = entry.status === '待比較' ? '待決定' : entry.status;
+      if (planStates.includes(status)) items.set(entry.id, { ...entry, status, revision: row.id, editor: row.owner, updatedAt: entry.at });
     } else if (entry.type === 'vote' && typeof entry.revision === 'string') {
       votes.set(JSON.stringify([entry.id, entry.revision, row.owner]), entry.approved === true);
     }
   }
+  const { items: schedule, dayChanges } = itineraryState();
   const revisionFor = item => item.id.startsWith('day-')
-    ? JSON.stringify([item.revision, appData.Schedule.filter(s => String(s.day) === item.day)
-      .map(s => [s.id, s.time, s.spot, s.note]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))])
+    ? JSON.stringify([item.revision, schedule.filter(s => !s.cancelled && String(s.day) === item.day)
+      .map(s => [s.id, s.time, s.spot, s.note, ...(s.activeRevision ? [s.activeRevision] : [])])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))), ...(dayChanges.has(Number(item.day)) ? [dayChanges.get(Number(item.day))] : [])])
     : item.revision;
   return { items: [...items.values()], names: travelerNames, revisionFor, tripStart,
     approved: (item, id) => votes.get(JSON.stringify([item.id, revisionFor(item), id])) === true };
@@ -89,19 +92,31 @@ function renderPlanner() {
   const { items, names, approved, revisionFor } = planState();
   planElement('planMemberSummary').textContent = traveler ? plainText(names[traveler]) : '選擇身分';
   setOptions(planElement('planMember'), [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
-  const summary = [
-    ['四人已確認', items.filter(item => travelerIds.every(id => approved(item, id))).length + ' / ' + items.length],
-    [traveler ? '待我確認' : '規劃事項', (traveler ? items.filter(item => !approved(item, traveler)).length : items.length) + ' 項']
-  ];
-  planElement('planSummary').replaceChildren(...summary.map(([label, value]) => {
-    const card = node('div', 'card plan-meta', label);
+  const scopeSelect = planElement('planScope');
+  if (plannerTraveler !== traveler) {
+    scopeSelect.value = traveler ? 'mine' : 'all';
+    planExpandedList = false;
+    plannerTraveler = traveler;
+  }
+  const summary = traveler ? [
+    ['我負責', items.filter(item => item.owner === traveler && item.status !== '已完成').length + ' 項', 'mine'],
+    ['待我確認', items.filter(item => !approved(item, traveler)).length + ' 項', 'pending']
+  ] : [['規劃事項', items.length + ' 項', 'all']];
+  planElement('planSummary').replaceChildren(...summary.map(([label, value, scope]) => {
+    const card = planButton(label, () => {
+      scopeSelect.value = scope;
+      planExpandedList = false;
+      renderPlanner();
+      scopeSelect.focus();
+    }, 'card plan-meta plan-summary-button');
     card.append(node('strong', '', value));
     return card;
   }));
   const kind = planElement('planKind').value;
-  const scope = planElement('planScope').value;
+  const scope = scopeSelect.value;
   const visible = items.filter(item => (!kind || item.kind === kind) &&
-    (scope === 'all' || (traveler && (scope === 'mine' ? item.owner === traveler : !approved(item, traveler)))));
+    (scope === 'all' || (traveler && (scope === 'mine' ? item.owner === traveler && item.status !== '已完成' : !approved(item, traveler)))))
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   const list = planElement('planList');
   const openItems = new Set([...list.querySelectorAll('details[open]')].map(detail => detail.dataset.planId));
   const displayed = planExpandedList ? visible : visible.slice(0, 5);
@@ -113,7 +128,9 @@ function renderPlanner() {
     const title = node('div', 'plan-row-title');
     title.append(node('span', 'plan-row-kind', item.kind), node('h3', '', item.title));
     const count = travelerIds.filter(id => approved(item, id)).length;
-    summary.append(title, node('span', 'plan-row-status', count === 4 ? '已確認' : count + '/4'));
+    const state = node('span', 'plan-row-status', item.id.startsWith('day-') ? (count === 4 ? '已確認' : count + '/4') : item.status);
+    if (item.due) state.append(node('small', 'plan-due', '期限 ' + item.due));
+    summary.append(title, state);
     const body = node('div', 'plan-card-body');
     const dates = [item.startDate, item.endDate].filter(Boolean).join(' 至 ');
     const details = [item.day && 'Day ' + item.day, dates, item.due && '期限 ' + item.due, item.amount && item.currency + ' ' + item.amount].filter(Boolean);
@@ -172,7 +189,7 @@ async function savePlanEvent(event) {
   };
   appData.Checklist.push(record);
   renderPlanner();
-  if (event.type === 'trip-date') renderSchedule();
+  if (event.type === 'trip-date' || event.type === 'vote') renderSchedule();
   try {
     await pushToGas({ action: 'append', tab: 'Checklist', record });
     const saved = !pendingWrites.some(entry => entry.payload.record?.id === record.id);
