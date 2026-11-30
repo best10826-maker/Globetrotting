@@ -1,7 +1,8 @@
 const PLAN_SECTION = '四人規劃台 v1';
 const planKinds = ['行前準備', '飯店住宿', '交通接駁', '行程體驗'];
 const planStates = ['待比較', '待預訂', '已預訂', '已完成'];
-const travelerIds = ['1', '2', '3', '4'];
+const travelerNames = Object.freeze({ '1': 'Evan', '2': 'Summer', '3': 'Neo', '4': 'Tits' });
+const travelerIds = Object.keys(travelerNames);
 const planDefaults = [
   ['prep', '行前準備', '確認旅遊日期與出入境文件', '1', '', '四人先確認可出發日期，再核對各自證件。'],
   ['cairo', '飯店住宿', '開羅住宿與兩間雙人房', '2', '1', '比較地點、取消條款與含稅總價。'],
@@ -22,7 +23,6 @@ function planState() {
   const items = new Map([...planDefaults, ...dailyPlans].map(([id, kind, title, owner, day, details]) => [
     id, { id, kind, title, owner, day, details, status: '待比較', revision: 'base' }
   ]));
-  const names = Object.fromEntries(travelerIds.map(id => [id, '旅伴 ' + id]));
   const votes = new Map();
   // The sheet appends a row per edit. Separate vote rows let different travelers confirm independently.
   for (const row of appData.Checklist) {
@@ -30,9 +30,7 @@ function planState() {
     let entry;
     try { entry = JSON.parse(row.note); } catch { continue; }
     if (!entry || !travelerIds.includes(row.owner)) continue;
-    if (entry.type === 'name' && typeof entry.name === 'string' && entry.name.trim()) {
-      names[row.owner] = entry.name.trim().slice(0, 24);
-    } else if (entry.type === 'item' && typeof entry.id === 'string' && typeof entry.title === 'string'
+    if (entry.type === 'item' && typeof entry.id === 'string' && typeof entry.title === 'string'
       && planKinds.includes(entry.kind) && planStates.includes(entry.status)) {
       items.set(entry.id, { ...entry, revision: row.id, editor: row.owner, updatedAt: entry.at });
     } else if (entry.type === 'vote' && typeof entry.revision === 'string') {
@@ -43,7 +41,7 @@ function planState() {
     ? JSON.stringify([item.revision, appData.Schedule.filter(s => String(s.day) === item.day)
       .map(s => [s.id, s.time, s.spot, s.note]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))])
     : item.revision;
-  return { items: [...items.values()], names, revisionFor,
+  return { items: [...items.values()], names: travelerNames, revisionFor,
     approved: (item, id) => votes.get(JSON.stringify([item.id, revisionFor(item), id])) === true };
 }
 
@@ -222,27 +220,6 @@ function editPlan(item) {
   showModal();
 }
 
-function renameTraveler() {
-  if (!requireTraveler()) return;
-  const box = planElement('modalContent');
-  box.innerHTML = `<h3 id="plannerNameTitle">設定旅伴暱稱</h3>
-    <form method="post" aria-labelledby="plannerNameTitle">
-      <div class="form-group"><label for="p_name">暱稱（必填）</label><input id="p_name" name="nickname" required maxlength="24"></div>
-      <div class="modal-actions"><button type="button" class="icon-btn">取消</button><button type="submit" class="add-btn">儲存暱稱</button></div>
-    </form>`;
-  const form = box.querySelector('form');
-  form.elements.nickname.value = planState().names[traveler];
-  form.querySelector('button[type=button]').addEventListener('click', closeModal);
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const name = form.elements.nickname.value.trim();
-    if (!name || planWriting) return;
-    closeModal();
-    void savePlanEvent({ type: 'name', name });
-  });
-  showModal();
-}
-
 function initPlanner() {
   const saved = readStorage('egypt_traveler');
   if (travelerIds.includes(saved)) traveler = saved;
@@ -264,7 +241,6 @@ function initPlanner() {
     renderPlanner();
   });
   planElement('planAdd').addEventListener('click', () => editPlan());
-  planElement('planRename').addEventListener('click', renameTraveler);
 }
 
 function expensePeople(value) {

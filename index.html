@@ -299,9 +299,8 @@
           <div class="plan-controls">
             <label for="planMember">我的旅伴身分</label>
             <select id="planMember"></select>
-            <button class="icon-btn" id="planRename" type="button">設定暱稱</button>
           </div>
-          <p class="plan-copy">規劃與同步資料可公開存取。請使用暱稱，避免填寫個資。</p>
+          <p class="plan-copy">規劃與同步資料可公開存取，請避免填寫個資。</p>
         </details>
         <div class="plan-ribbon" id="planSummary"></div>
         <div class="section-header">
@@ -1080,7 +1079,7 @@
         <div class="form-group"><label>地點 / 活動名稱</label><input type="text" id="f_spot" placeholder="例如：克婁巴特拉餐廳吃烤肉" /></div>
         <div class="form-group"><label>分類</label><select id="f_cat"><option>景點</option><option>餐飲</option><option>交通</option><option>購物</option><option>體驗</option><option>住宿</option></select></div>
         <div class="form-group"><label>備註 / 門票或提醒</label><textarea id="f_note" rows="2" placeholder="輸入注意事項或 Google 評價重點"></textarea></div>
-        <div class="form-group"><label>你的名字 (誰補充的)</label><input type="text" id="f_by" placeholder="例如：建中 / 桑美" /></div>
+        <div class="form-group"><label for="f_by">編輯者</label><select id="f_by"></select></div>
         <div class="modal-actions">
           <button class="icon-btn" onclick="closeModal()">取消</button>
           <button class="add-btn" onclick="submitForm('schedule')">送出並同步</button>
@@ -1114,7 +1113,9 @@
         </div>
       `;
     }
-    if (type === 'schedule' && traveler) document.getElementById('f_by').value = planState().names[traveler];
+    if (type === 'schedule') {
+      setOptions(document.getElementById('f_by'), [['', '選擇旅伴'], ...travelerIds.map(id => [id, travelerNames[id]])], traveler);
+    }
     showModal();
   }
 
@@ -1143,9 +1144,10 @@
         category: document.getElementById('f_cat').value,
         note: document.getElementById('f_note').value.trim(),
         lat: '', lng: '',
-        added_by: document.getElementById('f_by').value.trim() || '同伴'
+        added_by: travelerNames[document.getElementById('f_by').value]
       };
       if (!rec.spot) return alert("請填寫地點名稱");
+      if (!rec.added_by) return alert('請選擇編輯者。');
       if (!Number.isInteger(rec.day) || !appData.Days.some(d => Number(d.day) === rec.day)) return alert('請選擇有效的行程天數');
       if (rec.time !== '彈性' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(rec.time)) return alert('請使用 HH:mm 時間格式');
       appData.Schedule.push(rec);

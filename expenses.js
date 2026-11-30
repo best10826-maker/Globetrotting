@@ -153,15 +153,23 @@ function renderBudget() {
 
 function renderSharedExpenses(rows, names) {
   const summary = document.getElementById('splitSummary');
+  const balances = new Map(travelerIds.map(id => [id, 0]));
   let owes = 0;
   let paid = 0;
   let share = 0;
+  let excluded = 0;
   const entries = [];
   for (const row of rows) {
     const people = expensePeople(row.expense.split_among);
     if (!people.length || (people.length === 1 && people[0] === row.expense.payer)) continue;
+    const payer = row.expense.payer;
+    const shareFor = index => Math.floor(row.twd / people.length) + (index < row.twd % people.length ? 1 : 0);
+    if (!row.pending && balances.has(payer)) {
+      balances.set(payer, balances.get(payer) + row.twd);
+      people.forEach((id, index) => balances.set(id, balances.get(id) - shareFor(index)));
+    } else if (payer !== '公費') excluded++;
     const index = people.indexOf(traveler);
-    const myShare = index < 0 ? 0 : Math.floor(row.twd / people.length) + (index < row.twd % people.length ? 1 : 0);
+    const myShare = index < 0 ? 0 : shareFor(index);
     if (index < 0 && row.expense.payer !== traveler) continue;
     share += myShare;
     if (row.expense.payer === traveler) paid += row.twd;
@@ -169,8 +177,46 @@ function renderSharedExpenses(rows, names) {
     entries.push(budgetRow(row, '我分攤 ' + twdMoney(myShare) + ' · 墊付 ' + (names[row.expense.payer] || row.expense.payer)));
   }
   const net = paid - owes;
-  summary.replaceChildren(node('p', 'plan-copy', '共同分攤 ' + twdMoney(share)
+  const transfers = suggestTransfers(balances);
+  const heading = node('h4', '', '轉帳建議');
+  const list = node('ul', 'settlement-list');
+  for (const { from, to, amount } of transfers) {
+    const item = node('li', 'ledger-row');
+    item.append(node('span', '', names[from] + ' 付給 ' + names[to]), node('strong', 'ledger-amount', twdMoney(amount)));
+    list.append(item);
+  }
+  const status = node('p', 'plan-copy', '以已同步的旅伴墊付計算。公費另計。'
+    + (excluded ? ' 另有 ' + excluded + ' 筆待同步或未指定旅伴墊付。' : ''));
+  const detail = node('details', 'budget-form-extra');
+  detail.open = Boolean(summary.querySelector('details[open]'));
+  detail.append(node('summary', '', '我的分攤明細'), node('p', 'plan-copy', '共同分攤 ' + twdMoney(share)
     + ' · 已墊付 ' + twdMoney(paid) + ' · ' + (net >= 0 ? '應收 ' : '應補 ') + twdMoney(Math.abs(net))), ...entries);
+  summary.replaceChildren(heading, transfers.length ? list : node('p', 'plan-copy', '目前沒有需要互相轉帳的款項。'), status, detail);
+}
+
+function suggestTransfers(balances) {
+  const debtors = [];
+  const creditors = [];
+  for (const [id, balance] of balances) {
+    if (balance < 0) debtors.push({ id, amount: -balance });
+    if (balance > 0) creditors.push({ id, amount: balance });
+  }
+  const transfers = [];
+  while (debtors.length && creditors.length) {
+    debtors.sort((a, b) => b.amount - a.amount);
+    creditors.sort((a, b) => b.amount - a.amount);
+    // Clear exact matches first, so a balanced pair can settle independently.
+    const exact = debtors.find(debtor => creditors.some(creditor => debtor.amount === creditor.amount));
+    const debtor = exact || debtors[0];
+    const creditor = exact ? creditors.find(entry => entry.amount === exact.amount) : creditors[0];
+    const amount = Math.min(debtor.amount, creditor.amount);
+    transfers.push({ from: debtor.id, to: creditor.id, amount });
+    debtor.amount -= amount;
+    creditor.amount -= amount;
+    if (!debtor.amount) debtors.splice(debtors.indexOf(debtor), 1);
+    if (!creditor.amount) creditors.splice(creditors.indexOf(creditor), 1);
+  }
+  return transfers;
 }
 
 function openBudgetEntry() {
@@ -187,7 +233,7 @@ function openBudgetEntry() {
       ${estimate ? '<div class="form-group"><label for="e_member">負責人</label><select id="e_member" name="member" required></select></div>' :
         '<div class="form-group"><label for="e_date">日期</label><input id="e_date" name="date" type="date" required></div><div class="form-group" id="expenseMemberField"><label for="e_member">付款人</label><select id="e_member" name="member" required></select></div>'}
       <details class="budget-form-extra"><summary>${estimate ? '加備註' : '分攤、行程日與備註'}</summary>
-        ${estimate ? '' : '<fieldset id="splitPeople"><legend>一起分攤的旅伴</legend></fieldset><div class="form-group"><label for="e_day">行程日</label><select id="e_day" name="day"></select></div>'}
+        ${estimate ? '' : '<fieldset id="splitPeople"><legend>一起分攤的旅伴</legend><button id="splitAll" class="icon-btn" type="button">四人均分</button></fieldset><div class="form-group"><label for="e_day">行程日</label><select id="e_day" name="day"></select></div>'}
         <div class="form-group"><label for="e_note">備註</label><input id="e_note" name="note" maxlength="500"></div>
       </details>
       <p class="plan-status" role="status"></p>
@@ -216,8 +262,11 @@ function openBudgetEntry() {
     members.addEventListener('change', () => {
       for (const input of group.querySelectorAll('input')) input.checked = input.value === members.value;
     });
+    document.getElementById('splitAll').onclick = () => {
+      for (const input of group.querySelectorAll('input')) input.checked = true;
+    };
   }
-  form.querySelector('button[type="button"]').onclick = closeModal;
+  form.querySelector('.modal-actions button[type="button"]').onclick = closeModal;
   form.onsubmit = event => {
     event.preventDefault();
     const values = new FormData(form);
