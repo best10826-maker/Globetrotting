@@ -15,6 +15,7 @@ const planDefaults = [
 const planElement = id => document.getElementById(id);
 let traveler = '';
 let plannerMessage = '';
+let planExpandedList = false;
 
 function planState() {
   const dailyPlans = appData.Days.map(d => ['day-' + d.day, '行程體驗', '確認 Day ' + d.day + ' 日程', '4', String(d.day), d.title]);
@@ -60,10 +61,11 @@ function planButton(title, action, style = 'icon-btn') {
 
 function renderPlanner() {
   const { items, names, approved, revisionFor } = planState();
+  planElement('planMemberSummary').textContent = traveler ? plainText(names[traveler]) : '選擇身分';
   setOptions(planElement('planMember'), [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
   const summary = [
     ['四人已確認', items.filter(item => travelerIds.every(id => approved(item, id))).length + ' / ' + items.length],
-    ['待我確認', traveler ? items.filter(item => !approved(item, traveler)).length + ' 項' : '請選擇身分']
+    [traveler ? '待我確認' : '規劃事項', (traveler ? items.filter(item => !approved(item, traveler)).length : items.length) + ' 項']
   ];
   planElement('planSummary').replaceChildren(...summary.map(([label, value]) => {
     const card = node('div', 'card plan-meta', label);
@@ -75,16 +77,25 @@ function renderPlanner() {
   const visible = items.filter(item => (!kind || item.kind === kind) &&
     (scope === 'all' || (traveler && (scope === 'mine' ? item.owner === traveler : !approved(item, traveler)))));
   const list = planElement('planList');
-  list.replaceChildren(...visible.map(item => {
-    const card = node('article', 'card plan-card');
+  const openItems = new Set([...list.querySelectorAll('details[open]')].map(detail => detail.dataset.planId));
+  const displayed = planExpandedList ? visible : visible.slice(0, 5);
+  list.replaceChildren(...displayed.map(item => {
+    const card = node('details', 'plan-card');
+    card.dataset.planId = item.id;
+    card.open = openItems.has(item.id);
+    const summary = node('summary', 'plan-card-summary');
+    const title = node('div', 'plan-row-title');
+    title.append(node('span', 'plan-row-kind', item.kind), node('h3', '', item.title));
+    const count = travelerIds.filter(id => approved(item, id)).length;
+    summary.append(title, node('span', 'plan-row-status', count === 4 ? '已確認' : count + '/4'));
+    const body = node('div', 'plan-card-body');
     const dates = [item.startDate, item.endDate].filter(Boolean).join(' 至 ');
     const details = [item.day && 'Day ' + item.day, dates, item.due && '期限 ' + item.due, item.amount && item.currency + ' ' + item.amount].filter(Boolean);
-    card.append(node('div', 'plan-kicker', item.kind + ' · ' + item.status),
-      node('h3', '', item.title), node('p', 'plan-meta', '負責人 ' + (names[item.owner] || '待認領') + (details.length ? ' · ' + details.join(' · ') : '')));
-    if (item.details) card.append(node('p', 'plan-copy', item.details));
-    if (item.editor) card.append(node('p', 'plan-meta', '最近編輯 ' + names[item.editor]));
+    body.append(node('p', 'plan-meta', [item.status, '負責人 ' + (names[item.owner] || '待認領'), ...details].join(' · ')));
+    if (item.details) body.append(node('p', 'plan-copy', item.details));
+    if (item.editor) body.append(node('p', 'plan-meta', '最近編輯 ' + names[item.editor]));
     const votes = node('div', 'plan-votes');
-    for (const id of travelerIds) votes.append(node('span', approved(item, id) ? 'approved' : '', names[id] + (approved(item, id) ? ' ✓ 已確認' : ' · 待確認')));
+    for (const id of travelerIds) votes.append(node('span', approved(item, id) ? 'approved' : '', names[id] + (approved(item, id) ? ' · 已確認' : ' · 待確認')));
     const actions = node('div', 'plan-actions');
     actions.append(planButton('編輯', () => editPlan(item)));
     const linkUrl = safePlanLink(item.link);
@@ -103,10 +114,14 @@ function renderPlanner() {
     if (item.day && appData.Days.some(day => String(day.day) === item.day)) {
       actions.append(planButton('看當日行程', () => { selectSchedDay(item.day); switchTab('schedule'); }));
     }
-    card.append(votes, actions);
+    body.append(votes, actions);
+    card.append(summary, body);
     return card;
   }));
   if (!visible.length) list.append(node('p', 'plan-copy', traveler || scope === 'all' ? '這個篩選目前沒有事項。' : '請先選擇你的旅伴身分。'));
+  const more = planElement('planMore');
+  more.hidden = visible.length <= 5;
+  more.textContent = planExpandedList ? '收起其餘事項' : '查看其餘 ' + (visible.length - 5) + ' 項';
   planElement('planMessage').textContent = plannerMessage;
 }
 
@@ -114,6 +129,7 @@ function requireTraveler() {
   if (traveler) return true;
   plannerMessage = '請先選擇你的旅伴身分。';
   renderPlanner();
+  planElement('planMember').closest('details').open = true;
   planElement('planMember').focus();
   return false;
 }
@@ -238,7 +254,14 @@ function initPlanner() {
     renderPlanner();
   });
   setOptions(planElement('planKind'), [['', '全部類別'], ...planKinds.map(kind => [kind, kind])], '');
-  for (const id of ['planKind', 'planScope']) planElement(id).addEventListener('change', renderPlanner);
+  for (const id of ['planKind', 'planScope']) planElement(id).addEventListener('change', () => {
+    planExpandedList = false;
+    renderPlanner();
+  });
+  planElement('planMore').addEventListener('click', () => {
+    planExpandedList = !planExpandedList;
+    renderPlanner();
+  });
   planElement('planAdd').addEventListener('click', () => editPlan());
   planElement('planRename').addEventListener('click', renameTraveler);
   window.addEventListener('focus', () => {
