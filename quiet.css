@@ -152,6 +152,16 @@ body { background: var(--bg); color: var(--text); }
 .tl-cat, .rate-bar, .ar-box { background: var(--surface-2); border-color: var(--border); }
 .ar-box { color: var(--text); }
 .exp-row, .chk-item, .phrase-card { border-bottom-color: var(--border); }
+.budget-views { display: flex; gap: 8px; margin: 14px 0; }
+.budget-views [aria-pressed="true"] { background: var(--gold-soft); border-color: var(--gold); }
+.budget-inbox summary { cursor: pointer; }
+#expenseUnread { color: var(--gold); margin-left: 5px; font-weight: 700; }
+.budget-inbox .plan-copy { margin-top: 8px; }
+.budget-inbox button { margin-top: 10px; }
+.budget-person-total { font-size: 19px; margin: 10px 0 3px; }
+#budgetLedger { background: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 5px; }
+#budgetNavUnread { color: var(--surface); background: var(--gold); font-size: 10px; line-height: 15px; min-width: 15px; border-radius: 8px; text-align: center; padding-inline: 2px; }
+.bottom-nav > [data-tab="budget"] { flex-direction: row; align-items: center; gap: 4px; }
 .day-chip { background: var(--surface); border-color: var(--border); }
 .day-chip.active { background: var(--gold-soft); border-color: var(--gold); color: var(--text); }
 .modal-box { color: var(--text); }

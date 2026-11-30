@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "埃及旅誌",
+  "short_name": "埃及旅誌",
+  "description": "四人共用的埃及旅遊規劃與記帳",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#f6f1e7",
+  "background_color": "#f6f1e7",
+  "icons": [
+    { "src": "icons/trip-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "icons/trip-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+  ]
+}

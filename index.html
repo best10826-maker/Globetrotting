@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f6f1e7" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/trip-192.png" />
   <title>2027 埃及4人10天｜隨身旅遊指揮中心</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -258,21 +261,23 @@
   <header class="app-header">
     <div class="brand"><h1>埃及旅誌</h1></div>
     <div class="header-actions">
-      <button class="status-pill" id="gasStatus" onclick="openGasModal()">同步設定</button>
-      <button class="icon-btn" onclick="syncFromCloud()">同步</button>
+      <button class="status-pill" id="gasStatus" onclick="refreshTrip()">同步設定</button>
+      <button class="icon-btn" onclick="refreshTrip()">同步</button>
     </div>
   </header>
   <nav class="bottom-nav" aria-label="主要導覽">
     <button class="nav-btn active" data-tab="plan" onclick="switchTab('plan')" aria-current="page">規劃</button>
     <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')">行程</button>
     <button class="nav-btn" data-tab="map" onclick="switchTab('map')">地圖</button>
-    <button class="nav-btn" data-tab="budget" onclick="switchTab('budget')">預算</button>
+    <button class="nav-btn" data-tab="budget" onclick="switchTab('budget')">預算<span id="budgetNavUnread" hidden></span></button>
     <details id="moreNav" class="more-nav">
       <summary id="moreNavLabel">更多</summary>
       <div class="more-nav-menu">
         <button class="nav-btn" data-tab="checklist" onclick="switchTab('checklist')">行前清單</button>
         <button class="nav-btn" data-tab="contacts" onclick="switchTab('contacts')">聯絡資料</button>
         <button class="nav-btn" data-tab="tools" onclick="switchTab('tools')">旅途工具</button>
+        <button class="nav-btn" type="button" onclick="openGasModal(); document.getElementById('moreNav').open = false;">同步設定</button>
+        <button class="nav-btn" type="button" id="installTrip">安裝 App</button>
       </div>
     </details>
   </nav>
@@ -356,7 +361,7 @@
     <section class="view-pane" id="view-budget">
       <div class="container">
         <div class="section-header">
-          <h2>4人預算總覽 ＆ 現地記帳（台幣加總）</h2>
+          <h2>預算與記帳</h2>
           <button class="add-btn" onclick="openModal('expense')">記一筆支出</button>
         </div>
 
@@ -375,17 +380,42 @@
           </div>
         </div>
 
-        <div class="rate-bar">
-          <span>預設換算匯率（記帳可切換幣別，自動加總為台幣）：</span>
-          <span>1 USD = <input type="number" step="0.1" id="rateUsd" value="32.5" min="0.0001" onchange="renderBudget()" /> TWD</span>
-          <span>1 EGP = <input type="number" step="0.01" id="rateEgp" value="0.65" min="0.0001" onchange="renderBudget()" /> TWD</span>
+        <details class="card budget-inbox" id="expenseInbox">
+          <summary>旅伴新支出 <span id="expenseUnread"></span></summary>
+          <p class="plan-copy">開啟 App 或回到前景時同步。新紀錄會留在這裡，直到標為已讀。</p>
+          <div id="expenseUpdates"></div>
+          <button class="icon-btn" type="button" id="expenseRead">標為已讀</button>
+        </details>
+
+        <div class="budget-views" aria-label="記帳視圖">
+          <button class="icon-btn" type="button" data-budget-view="all" aria-pressed="true">全團</button>
+          <button class="icon-btn" type="button" data-budget-view="day" aria-pressed="false">每日</button>
+          <button class="icon-btn" type="button" data-budget-view="person" aria-pressed="false">個人</button>
+        </div>
+        <div id="budgetFilter" class="plan-filters" hidden>
+          <label for="budgetDayGrouping" id="budgetDayGroupingLabel">按</label>
+          <select id="budgetDayGrouping"><option value="date">日期</option><option value="day">行程日</option></select>
+          <label for="budgetSelection" id="budgetSelectionLabel">篩選</label>
+          <select id="budgetSelection"></select>
         </div>
 
+        <details class="card">
+          <summary>換算匯率</summary>
+          <div class="rate-bar">
+          <span>1 USD = <input type="number" step="0.1" id="rateUsd" value="32.5" min="0.0001" onchange="renderBudget()" /> TWD</span>
+          <span>1 EGP = <input type="number" step="0.01" id="rateEgp" value="0.65" min="0.0001" onchange="renderBudget()" /> TWD</span>
+          </div>
+        </details>
+
+        <div class="card" id="budgetBreakdown" hidden></div>
         <div class="card">
-          <div style="font-size:13px; font-weight:700; color:var(--gold); margin-bottom:8px;">支出明細（支援 TWD / USD / EGP 切換）</div>
+          <div class="section-header">
+            <h3 id="expenseListTitle">實支明細</h3>
+            <label id="budgetLedgerToggle">顯示 <select id="budgetLedger"><option value="actual">實際支出</option><option value="estimate">預估項目</option></select></label>
+          </div>
           <div id="expenseList"></div>
         </div>
-        <div class="card"><h3>四人分攤與墊付</h3><div id="splitSummary"></div></div>
+        <details class="card"><summary>四人分攤與墊付</summary><div id="splitSummary"></div></details>
       </div>
     </section>
 
@@ -478,6 +508,8 @@
   </dialog>
 
 <script src="planner.js"></script>
+<script src="expenses.js"></script>
+<script src="pwa.js"></script>
 <script>
   // ========================
   // 1. STATE & DEFAULT DATA
@@ -611,7 +643,7 @@
           record.currency = record.currency.toUpperCase();
           if (!['TWD', 'USD', 'EGP'].includes(record.currency)) throw new Error('不支援的幣別');
           for (const key of ['rate_to_twd', 'twd_total']) {
-            if (row[key] !== undefined) numeric(key, 0, Number.MAX_SAFE_INTEGER);
+            if (row[key] !== undefined && row[key] !== '' && row[key] !== null) numeric(key, 0, Number.MAX_SAFE_INTEGER);
           }
         }
         if (tab === 'Checklist') record.checked = row.checked === true || String(row.checked).toUpperCase() === 'TRUE';
@@ -678,6 +710,7 @@
       if (json.status !== 'ok' || !json.data) throw new Error(json.message || '回傳格式錯誤');
       const next = validateData(json.data);
       if (serial !== cloudReadSerial || url !== GAS_URL) return;
+      if (Array.isArray(json.data.Expenses)) recordExpenseInbox(url, next.Expenses);
       pendingWrites = pendingWrites.filter(entry => {
         if (entry.url !== url) return true;
         const payload = entry.payload;
@@ -685,7 +718,10 @@
         const id = payload.record?.id || payload.id;
         const remote = rows.find(row => row.id === id);
         const expected = payload.action === 'toggle_check' ? { checked: payload.checked } : payload.record;
-        if (remote && Object.entries(expected).every(([key, value]) => String(remote[key] ?? '') === String(value ?? ''))) return false;
+        if (remote && Object.entries(expected).every(([key, value]) => {
+          if (payload.tab === 'Expenses' && ['rate_to_twd', 'twd_total'].includes(key) && remote[key] === undefined) return true;
+          return String(remote[key] ?? '') === String(value ?? '');
+        })) return false;
         if (payload.action === 'toggle_check') {
           if (remote) remote.checked = payload.checked;
         } else if (payload.action === 'append' && payload.record) {
@@ -706,28 +742,51 @@
     } catch (err) {
       if (serial !== cloudReadSerial || url !== GAS_URL) return;
       updateGasBadge();
-      el.textContent = '雲端同步失敗・保留本機資料';
+      el.textContent = '同步失敗・保留本機';
       if (!silent) alert('同步失敗，請確認 GAS 部署與存取權限：' + err.message);
     }
   }
   async function pushToGas(payload) {
-    const url = GAS_URL;
-    pendingWrites.push({ token: crypto.randomUUID(), url, payload });
+    const entry = { token: crypto.randomUUID(), url: GAS_URL, payload, unsent: true };
+    pendingWrites.push(entry);
     persistData();
     updateGasBadge();
-    try {
-      // GAS redirects require a simple POST. An opaque response does not prove a successful write.
-      await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) });
-      await syncFromCloud(true);
-      if (pendingWrites.some(p => p.url === url)) alert('資料已存本機；雲端尚未確認寫入。稍後點「同步」查詢，請勿重複新增。');
-      return !pendingWrites.some(p => p.url === url);
-    } catch (err) {
-      console.error('GAS POST error:', err);
-      updateGasBadge();
-      alert('雲端寫入未確認，資料已保留本機。稍後點「同步」查詢，請勿重複新增。');
-      return false;
+    if (payload.tab === 'Expenses') renderBudget();
+    if (!navigator.onLine) return false;
+    await refreshTrip(true);
+    if (entry.unsent && navigator.onLine) await refreshTrip(true);
+    renderBudget();
+    return !pendingWrites.some(p => p.token === entry.token);
+  }
+
+  let tripRefresh;
+  function refreshTrip(silent = false) {
+    if (tripRefresh) return tripRefresh;
+    tripRefresh = sendQueuedTripChanges(silent).finally(() => { tripRefresh = null; });
+    return tripRefresh;
+  }
+
+  async function sendQueuedTripChanges(silent) {
+    if (!navigator.onLine) {
+      document.getElementById('gasStatus').textContent = '離線';
+      return;
     }
+    const url = GAS_URL;
+    while (url === GAS_URL) {
+      const entry = pendingWrites.find(change => change.url === url && change.unsent);
+      if (!entry) break;
+      // Persist before sending. Apps Script cannot confirm a POST response here.
+      entry.unsent = false;
+      persistData();
+      try {
+        await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify(entry.payload), signal: AbortSignal.timeout(15000) });
+      } catch (err) {
+        console.warn('雲端寫入待確認', err);
+        break;
+      }
+    }
+    await syncFromCloud(silent);
   }
 
   // ========================
@@ -923,51 +982,6 @@
     renderSchedule();
   }
 
-  function renderBudget() {
-    const rates = { TWD: 1, ...getRates() };
-    const names = planState().names;
-    const balances = Object.fromEntries(travelerIds.map(id => [id, { share: 0, paid: 0 }]));
-    let budget = 0, spent = 0, common = 0;
-    document.getElementById('expenseList').replaceChildren(...appData.Expenses.map(e => {
-      const amount = Number(e.amount);
-      const currency = e.currency.toUpperCase();
-      const isActual = e.phase !== '行前預算' && !/^E0[89]$/.test(e.id);
-      const twd = Math.round(amount * (isActual && e.rate_to_twd > 0 ? e.rate_to_twd : rates[currency]));
-      const people = expensePeople(e.split_among);
-      const payer = names[e.payer] || e.payer;
-      if (isActual) {
-        spent += twd;
-        people.forEach((id, index) => {
-          balances[id].share += Math.floor(twd / people.length) + (index < twd % people.length ? 1 : 0);
-        });
-        if (balances[e.payer] && travelerIds.includes(e.payer)) balances[e.payer].paid += twd;
-        if (e.payer === '公費') common += twd;
-      } else {
-        budget += twd;
-      }
-      const row = node('div', 'exp-row');
-      const details = node('div');
-      details.append(node('div', 'exp-title', `[${e.category}] ${e.item}`),
-        node('div', 'exp-meta', `${isActual ? '實際支出' : '預估'} · 付款 ${payer} · 分攤 ${people.map(id => names[id]).join('、') || e.split_among} ${e.note || ''}`));
-      const cost = node('div', 'exp-amt');
-      cost.append(node('div', 'exp-twd', 'NT$ ' + twd.toLocaleString()), node('div', 'exp-orig', `${amount.toLocaleString()} ${currency}`));
-      row.append(details, cost);
-      return row;
-    }));
-    const money = value => 'NT$ ' + value.toLocaleString();
-    document.getElementById('statTotalTwd').textContent = money(spent);
-    document.getElementById('statPerPerson').textContent = money(budget);
-    document.getElementById('statSplitRatio').textContent = money(budget - spent);
-    document.getElementById('splitSummary').replaceChildren(...travelerIds.map(id => {
-      const { share, paid } = balances[id];
-      const row = node('div', 'exp-row');
-      const net = paid - share;
-      row.append(node('strong', 'exp-title', names[id]),
-        node('span', 'exp-meta', `分攤 ${money(share)} · 墊付 ${money(paid)} · ${net >= 0 ? '應收 ' : '應補 '}${money(Math.abs(net))}`));
-      return row;
-    }), node('p', 'plan-meta', '已由公費支付 ' + money(common) + '。應收與應補以實支及個人墊付計算。'));
-  }
-
   function renderChecklist() {
     const renderRow = c => {
       const checked = c.checked === true || String(c.checked).toUpperCase() === 'TRUE';
@@ -1102,6 +1116,11 @@
         <div class="form-group"><label>項目名稱</label><input type="text" id="e_item" placeholder="例如：卡納克神廟門票 4張" /></div>
         <div class="form-group"><label>幣別（記帳可自由切換）</label><select id="e_cur"><option value="EGP">埃鎊 (EGP)</option><option value="USD">美金 (USD)</option><option value="TWD">台幣 (TWD)</option></select></div>
         <div class="form-group"><label>原幣金額</label><input type="number" id="e_amt" min="0.01" max="100000000" step="0.01" placeholder="例如：2400" /></div>
+        <div class="plan-form-grid">
+          <div class="form-group"><label>記帳人</label><select id="e_author" required></select></div>
+          <div class="form-group"><label>支出日期</label><input id="e_date" type="date" required /></div>
+          <div class="form-group"><label>行程日（選填）</label><select id="e_day"></select></div>
+        </div>
         <div class="form-group"><label>付款或墊付人</label><select id="e_payer"></select></div>
         <fieldset id="splitPeople"><legend>一起分攤的旅伴</legend></fieldset>
         <div class="form-group"><label>備註</label><input type="text" id="e_note" placeholder="選填" /></div>
@@ -1138,7 +1157,13 @@
         </div>
       `;
     }
-    if (type === 'expense') updateExpensePeople();
+    if (type === 'expense') {
+      updateExpensePeople();
+      const names = planState().names;
+      setOptions(document.getElementById('e_author'), [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
+      setOptions(document.getElementById('e_day'), [['', '按日期分類'], ...appData.Days.map(day => [String(day.day), 'Day ' + day.day])], '');
+      document.getElementById('e_date').value = localExpenseDate();
+    }
     if (type === 'schedule' && traveler) document.getElementById('f_by').value = planState().names[traveler];
     showModal();
   }
@@ -1179,6 +1204,10 @@
       closeModal();
       await pushToGas({ action: 'append', tab: 'Schedule', record: rec });
     } else if (type === 'expense') {
+      const author = document.getElementById('e_author').value;
+      const date = document.getElementById('e_date').value;
+      const day = document.getElementById('e_day').value;
+      if (!travelerIds.includes(author) || !date) return alert('請選擇記帳人並填寫支出日期。');
       const cur = document.getElementById('e_cur').value;
       const amt = parseFloat(document.getElementById('e_amt').value) || 0;
       const { USD: rateUsd, EGP: rateEgp } = getRates();
@@ -1194,10 +1223,15 @@
         twd_total: Math.round(amt * rate),
         payer: document.getElementById('e_payer').value.trim() || '公費',
         split_among: [...document.querySelectorAll('#splitPeople input:checked')].map(input => input.value).join('|'),
-        note: document.getElementById('e_note').value.trim()
+        note: EXPENSE_NOTE_PREFIX + JSON.stringify({
+          author, date, day, rate, createdAt: new Date().toISOString(),
+          note: document.getElementById('e_note').value.trim()
+        })
       };
       if (!rec.item || !document.getElementById('e_amt').checkValidity() || amt <= 0) return alert("請填寫項目與有效金額");
       if (!rec.split_among) return alert('請至少選擇一位分攤旅伴');
+      traveler = author;
+      writeStorage('egypt_traveler', traveler);
       appData.Expenses.push(rec);
       renderBudget();
       closeModal();
@@ -1257,9 +1291,11 @@
   document.querySelector('[onclick="nextDay()"]').setAttribute('aria-label', '下一天');
   // Boot
   initPlanner();
+  initExpenses();
+  initTripPwa();
   updateGasBadge();
   renderAll();
-  if (GAS_URL) syncFromCloud(true);
+  if (GAS_URL) void refreshTrip(true);
   if (map) requestAnimationFrame(animateMap);
 </script>
 </body>

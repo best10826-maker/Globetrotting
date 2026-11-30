@@ -264,12 +264,6 @@ function initPlanner() {
   });
   planElement('planAdd').addEventListener('click', () => editPlan());
   planElement('planRename').addEventListener('click', renameTraveler);
-  window.addEventListener('focus', () => {
-    if (!planWriting && !planElement('modalBackdrop').open) void syncFromCloud(true);
-  });
-  setInterval(() => {
-    if (!document.hidden && !planWriting && planElement('view-plan').classList.contains('active')) void syncFromCloud(true);
-  }, 45000);
 }
 
 function expensePeople(value) {
