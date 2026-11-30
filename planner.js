@@ -18,19 +18,47 @@ let traveler = '';
 let plannerMessage = '';
 let planExpandedList = false;
 
+function addCalendarDays(date, days = 0) {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) return '';
+  try {
+    if (globalThis.Temporal?.PlainDate) return Temporal.PlainDate.from(date).add({ days }).toString();
+    // Use UTC consistently on older browsers. The stored value is a calendar date.
+    const [year, month, day] = date.split('-').map(Number);
+    const utc = new Date(Date.UTC(year, month - 1, day));
+    if (utc.toISOString().slice(0, 10) !== date) return '';
+    utc.setUTCDate(utc.getUTCDate() + days);
+    return utc.toISOString().slice(0, 10);
+  } catch {
+    return '';
+  }
+}
+
+function tripDayDate(start, day) {
+  const number = Number(day);
+  return Number.isInteger(number) && number > 0 ? addCalendarDays(start, number - 1) : '';
+}
+
+function tripDayLabel(start, day) {
+  const date = tripDayDate(start, day);
+  return date ? 'Day ' + day + ' · ' + Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10)) : 'Day ' + day;
+}
+
 function planState() {
   const dailyPlans = appData.Days.map(d => ['day-' + d.day, '行程體驗', '確認 Day ' + d.day + ' 日程', '4', String(d.day), d.title]);
   const items = new Map([...planDefaults, ...dailyPlans].map(([id, kind, title, owner, day, details]) => [
     id, { id, kind, title, owner, day, details, status: '待比較', revision: 'base' }
   ]));
   const votes = new Map();
+  let tripStart = '';
   // The sheet appends a row per edit. Separate vote rows let different travelers confirm independently.
   for (const row of appData.Checklist) {
     if (row.section !== PLAN_SECTION) continue;
     let entry;
     try { entry = JSON.parse(row.note); } catch { continue; }
     if (!entry || !travelerIds.includes(row.owner)) continue;
-    if (entry.type === 'item' && typeof entry.id === 'string' && typeof entry.title === 'string'
+    if (entry.type === 'trip-date' && addCalendarDays(entry.date)) {
+      tripStart = entry.date;
+    } else if (entry.type === 'item' && typeof entry.id === 'string' && typeof entry.title === 'string'
       && planKinds.includes(entry.kind) && planStates.includes(entry.status)) {
       items.set(entry.id, { ...entry, revision: row.id, editor: row.owner, updatedAt: entry.at });
     } else if (entry.type === 'vote' && typeof entry.revision === 'string') {
@@ -41,7 +69,7 @@ function planState() {
     ? JSON.stringify([item.revision, appData.Schedule.filter(s => String(s.day) === item.day)
       .map(s => [s.id, s.time, s.spot, s.note]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))])
     : item.revision;
-  return { items: [...items.values()], names: travelerNames, revisionFor,
+  return { items: [...items.values()], names: travelerNames, revisionFor, tripStart,
     approved: (item, id) => votes.get(JSON.stringify([item.id, revisionFor(item), id])) === true };
 }
 
@@ -144,6 +172,7 @@ async function savePlanEvent(event) {
   };
   appData.Checklist.push(record);
   renderPlanner();
+  if (event.type === 'trip-date') renderSchedule();
   try {
     await pushToGas({ action: 'append', tab: 'Checklist', record });
     const saved = !pendingWrites.some(entry => entry.payload.record?.id === record.id);
@@ -153,6 +182,34 @@ async function savePlanEvent(event) {
     renderPlanner();
     renderBudget();
   }
+}
+
+function openTripDates() {
+  const box = planElement('modalContent');
+  box.innerHTML = `<h3 id="tripDateTitle">設定行程日期</h3>
+    <form method="post" aria-labelledby="tripDateTitle">
+      <div class="form-group"><label for="tripDateInput">Day 1 的日期</label><input id="tripDateInput" name="date" type="date" required></div>
+      <p class="plan-copy">請填第一天行程的日期。後續日期會依序計算，已記帳目的原日期會保留。</p>
+      <div class="form-group" id="tripDateMemberField"><label for="tripDateMember">我的身分</label><select id="tripDateMember" name="member" required></select></div>
+      <div class="modal-actions"><button class="icon-btn" type="button">取消</button><button class="add-btn" type="submit">儲存日期</button></div>
+    </form>`;
+  const form = box.querySelector('form');
+  form.elements.date.value = planState().tripStart;
+  setOptions(form.elements.member, [['', '選擇旅伴'], ...travelerIds.map(id => [id, travelerNames[id]])], traveler);
+  planElement('tripDateMemberField').hidden = Boolean(traveler);
+  form.querySelector('button[type="button"]').onclick = closeModal;
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (planWriting || !addCalendarDays(form.elements.date.value)) return;
+    if (!traveler) {
+      traveler = form.elements.member.value;
+      writeStorage('egypt_traveler', traveler);
+    }
+    const date = form.elements.date.value;
+    closeModal();
+    if (date !== planState().tripStart) void savePlanEvent({ type: 'trip-date', date });
+  };
+  showModal();
 }
 
 function safePlanLink(value) {

@@ -231,9 +231,9 @@ function openBudgetEntry() {
         <div class="form-group"><label for="e_cur">幣別</label><select id="e_cur" name="currency"><option>TWD</option><option>EGP</option><option>USD</option></select></div>
       </div>
       ${estimate ? '<div class="form-group"><label for="e_member">負責人</label><select id="e_member" name="member" required></select></div>' :
-        '<div class="form-group"><label for="e_date">日期</label><input id="e_date" name="date" type="date" required></div><div class="form-group" id="expenseMemberField"><label for="e_member">付款人</label><select id="e_member" name="member" required></select></div>'}
-      <details class="budget-form-extra"><summary>${estimate ? '加備註' : '分攤、行程日與備註'}</summary>
-        ${estimate ? '' : '<fieldset id="splitPeople"><legend>一起分攤的旅伴</legend><button id="splitAll" class="icon-btn" type="button">四人均分</button></fieldset><div class="form-group"><label for="e_day">行程日</label><select id="e_day" name="day"></select></div>'}
+        '<div class="plan-form-grid"><div class="form-group"><label for="e_date">日期</label><input id="e_date" name="date" type="date" required></div><div class="form-group"><label for="e_day">行程日</label><select id="e_day" name="day" aria-describedby="expenseDayHelp"></select></div></div><div id="expenseDayHelp" class="budget-date-help"></div><div class="form-group" id="expenseMemberField"><label for="e_member">付款人</label><select id="e_member" name="member" required></select></div>'}
+      <details class="budget-form-extra"><summary>${estimate ? '加備註' : '分攤與備註'}</summary>
+        ${estimate ? '' : '<fieldset id="splitPeople"><legend>一起分攤的旅伴</legend><button id="splitAll" class="icon-btn" type="button">四人均分</button></fieldset>'}
         <div class="form-group"><label for="e_note">備註</label><input id="e_note" name="note" maxlength="500"></div>
       </details>
       <p class="plan-status" role="status"></p>
@@ -241,13 +241,28 @@ function openBudgetEntry() {
     </form>`;
   const form = box.querySelector('form');
   const members = form.elements.member;
-  const { names } = planState();
+  const { names, tripStart } = planState();
   setOptions(members, [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
   form.elements.currency.value = estimate ? 'TWD' : 'EGP';
   if (!estimate) {
     form.elements.date.value = localExpenseDate();
     document.getElementById('expenseMemberField').hidden = Boolean(traveler);
-    setOptions(form.elements.day, [['', '未指定'], ...appData.Days.map(day => [String(day.day), 'Day ' + day.day])], '');
+    const dateInput = form.elements.date;
+    const dayInput = form.elements.day;
+    const tripDates = new Map(appData.Days.map(day => [String(day.day), tripDayDate(tripStart, day.day)]));
+    setOptions(dayInput, [['', '未指定'], ...appData.Days.map(day => [String(day.day), tripDayLabel(tripStart, day.day)])], '');
+    const selectDayForDate = () => {
+      if (tripStart) dayInput.value = [...tripDates].find(([, date]) => date === dateInput.value)?.[0] || '';
+    };
+    dateInput.addEventListener('change', selectDayForDate);
+    dayInput.addEventListener('change', () => {
+      const selectedDate = tripDates.get(dayInput.value);
+      if (selectedDate) dateInput.value = selectedDate;
+    });
+    selectDayForDate();
+    if (!tripStart) {
+      document.getElementById('expenseDayHelp').textContent = '在「行程 → 行程日期」設定 Day 1 後，選單會顯示日期。';
+    }
     const group = document.getElementById('splitPeople');
     for (const id of travelerIds) {
       const label = node('label', '', names[id]);

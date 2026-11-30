@@ -348,7 +348,10 @@
       <div class="container">
         <div class="section-header">
           <h2>每日詳細日程時間軸</h2>
-          <button class="add-btn" onclick="openModal('schedule')">同伴補充行程/備註</button>
+          <div class="plan-actions">
+            <button class="icon-btn" type="button" onclick="openTripDates()">行程日期</button>
+            <button class="add-btn" onclick="openModal('schedule')">同伴補充行程/備註</button>
+          </div>
         </div>
         <div class="day-selector" id="schedDayTabs"></div>
         <div class="card" id="dayOverviewCard" style="border-color: var(--border); background: rgba(234,179,8,0.06);"></div>
@@ -926,16 +929,17 @@
   // 5. RENDER OTHER TABS
   // ========================
   function renderSchedule() {
+    const { tripStart } = planState();
     const tabs = document.getElementById('schedDayTabs');
     tabs.replaceChildren(...appData.Days.map(d => {
-      const button = node('button', 'day-chip' + (d.day === selectedSchedDay ? ' active' : ''), 'Day ' + d.day);
+      const button = node('button', 'day-chip' + (d.day === selectedSchedDay ? ' active' : ''), tripDayLabel(tripStart, d.day));
       button.addEventListener('click', () => selectSchedDay(d.day));
       return button;
     }));
     const day = appData.Days.find(d => Number(d.day) === selectedSchedDay) || appData.Days[0];
     selectedSchedDay = Number(day.day);
     const overview = document.getElementById('dayOverviewCard');
-    overview.replaceChildren(node('h3', '', `Day ${day.day}｜${day.title}`), node('p', '', day.transport), node('p', '', day.tip));
+    overview.replaceChildren(node('h3', '', `${tripDayLabel(tripStart, day.day)}｜${day.title}`), node('p', '', day.transport), node('p', '', day.tip));
     const items = appData.Schedule.filter(s => Number(s.day) === selectedSchedDay).sort((a,b) => String(a.time).localeCompare(String(b.time)));
     const container = document.getElementById('timelineContainer');
     container.replaceChildren(...items.map(s => {

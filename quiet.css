@@ -178,6 +178,7 @@ body { background: var(--bg); color: var(--text); }
 .budget-secondary .plan-copy { margin-bottom: 8px; }
 .budget-form-extra[open] #splitPeople { margin-bottom: 10px; }
 #splitAll { display: block; margin-bottom: 4px; }
+.budget-date-help:not(:empty) { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
 .settlement-list { list-style: none; padding: 0 0 8px; }
 #expenseUnread { color: var(--gold); margin-left: 5px; font-weight: 700; }
 #budgetNavUnread { color: var(--surface); background: var(--gold); font-size: 10px; line-height: 15px; min-width: 15px; border-radius: 8px; text-align: center; padding-inline: 2px; }
