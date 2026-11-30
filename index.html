@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 埃及4人10天｜隨身旅遊指揮中心</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1e293b;
+      --gold: #eab308;
+      --gold-soft: rgba(234, 179, 8, 0.15);
+      --nile: #38bdf8;
+      --green: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(234, 179, 8, 0.28);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Top App Bar */
+    .app-header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 100;
+    }
+    .brand h1 { font-size: 15px; font-weight: 700; color: var(--gold); display: flex; align-items: center; gap: 6px; }
+    .brand p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .status-pill {
+      font-size: 11px; padding: 4px 9px; border-radius: 999px; font-weight: 600;
+      background: rgba(234,179,8,0.15); color: #fde047; border: 1px solid var(--border); cursor: pointer;
+    }
+    .status-pill.connected { background: rgba(34,197,94,0.16); color: #86efac; border-color: rgba(34,197,94,0.4); }
+    .icon-btn {
+      background: var(--surface-2); border: 1px solid rgba(255,255,255,0.12); color: var(--text);
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    .icon-btn:hover { border-color: var(--gold); color: var(--gold); }
+
+    /* Main Content Views */
+    .views-container { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    .view-pane { position: absolute; inset: 0; overflow-y: auto; display: none; padding: 16px 16px 84px; }
+    .view-pane.active { display: block; }
+    #view-map { padding: 0; overflow: hidden; }
+
+    /* Map View Specifics */
+    #map { width: 100%; height: 100%; background: #161d2e; }
+    .map-layers {
+      position: absolute; top: 12px; right: 12px; z-index: 900;
+      background: rgba(15,23,42,0.9); border: 1px solid var(--border); border-radius: 10px; padding: 4px; display: flex; gap: 4px;
+    }
+    .map-layers button {
+      background: transparent; border: none; color: var(--muted); font-size: 11px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-weight: 600;
+    }
+    .map-layers button.active { background: var(--gold); color: #0b1120; }
+    .map-hud {
+      position: absolute; bottom: 74px; left: 12px; right: 12px; z-index: 900;
+      background: rgba(15,23,42,0.92); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px; backdrop-filter: blur(10px);
+    }
+    .hud-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .hud-title { font-size: 14px; font-weight: 700; color: var(--gold); }
+    .hud-sub { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+    .hud-btns { display: flex; gap: 5px; }
+    .hud-btns button {
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); color: #fff;
+      padding: 5px 9px; border-radius: 7px; font-size: 11px; cursor: pointer; font-weight: 600;
+    }
+    .hud-btns button.primary { background: var(--gold); color: #0b1120; border-color: var(--gold); }
+    .day-pills { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+    .day-pill {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: var(--muted);
+      text-align: center; padding: 5px 2px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .day-pill.active { background: var(--gold); color: #0b1120; border-color: var(--gold); }
+    .vehicle-marker { font-size: 22px; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.8)); }
+    .city-label { background: rgba(15,23,42,0.88); color: #fef08a; border: 1px solid var(--border); padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 700; }
+
+    /* Shared UI Components */
+    .container { max-width: 820px; margin: 0 auto; }
+    .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
+    .section-header h2 { font-size: 18px; color: var(--gold); }
+    .add-btn {
+      background: var(--gold); color: #0b1120; border: none; padding: 7px 13px; border-radius: 9px;
+      font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px;
+      padding: 14px; margin-bottom: 12px;
+    }
+
+    /* Schedule Timeline */
+    .day-selector { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px; }
+    .day-chip {
+      flex: 0 0 auto; background: var(--surface); border: 1px solid rgba(255,255,255,0.12);
+      color: var(--muted); padding: 7px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .day-chip.active { background: var(--gold); color: #0b1120; border-color: var(--gold); }
+    .timeline-item {
+      position: relative; padding-left: 18px; border-left: 2px solid var(--gold); margin-bottom: 14px;
+    }
+    .timeline-item::before {
+      content: ""; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px;
+      border-radius: 50%; background: var(--gold);
+    }
+    .tl-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tl-time { font-size: 12px; font-weight: 700; color: var(--nile); }
+    .tl-cat { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #cbd5e1; }
+    .tl-spot { font-size: 15px; font-weight: 700; margin: 4px 0; }
+    .tl-note { font-size: 13px; color: #cbd5e1; line-height: 1.5; }
+    .tl-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+    .nav-link {
+      color: var(--gold); text-decoration: none; font-weight: 600; background: var(--gold-soft);
+      padding: 4px 9px; border-radius: 6px;
+    }
+
+    /* Budget & Expenses */
+    .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 16px; font-weight: 800; color: var(--gold); margin-top: 4px; }
+    .rate-bar {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px;
+      background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.25);
+      padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; color: #bae6fd;
+    }
+    .rate-bar input {
+      width: 62px; background: #0b1120; border: 1px solid rgba(255,255,255,0.2); color: #fff;
+      padding: 3px 6px; border-radius: 5px; font-size: 12px;
+    }
+    .exp-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+    .exp-row:last-child { border-bottom: none; }
+    .exp-title { font-size: 14px; font-weight: 700; }
+    .exp-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .exp-amt { text-align: right; }
+    .exp-twd { font-size: 14px; font-weight: 800; color: var(--gold); }
+    .exp-orig { font-size: 11px; color: var(--muted); }
+
+    /* Checklist */
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 10px; padding: 9px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .chk-item input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--gold); cursor: pointer; }
+    .chk-item.done .chk-title { text-decoration: line-through; color: var(--muted); }
+    .chk-title { font-size: 14px; font-weight: 600; }
+    .chk-note { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Contacts & Arabic Cards */
+    .ar-box {
+      background: #0b1120; border: 1px dashed var(--gold); border-radius: 10px;
+      padding: 10px 12px; margin-top: 8px; text-align: right; font-size: 17px; color: #fef08a; direction: rtl;
+    }
+    .copy-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .mini-btn {
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0;
+      padding: 4px 10px; border-radius: 6px; font-size: 11.5px; cursor: pointer; text-decoration: none;
+    }
+
+    /* Survival Toolbox */
+    .calc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+    .calc-field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .calc-field input {
+      width: 100%; background: #0b1120; border: 1px solid var(--border); color: #fff;
+      padding: 8px; border-radius: 8px; font-size: 15px; font-weight: 700;
+    }
+    .phrase-card {
+      display: flex; justify-content: space-between; align-items: center; padding: 10px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+    .phrase-ar { font-size: 18px; color: var(--gold); font-weight: 700; }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 62px; background: var(--surface);
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(6, 1fr); z-index: 1000;
+    }
+    .nav-btn {
+      background: transparent; border: none; color: var(--muted); display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 600; cursor: pointer;
+    }
+    .nav-btn span.ico { font-size: 17px; }
+    .nav-btn.active { color: var(--gold); background: rgba(234,179,8,0.08); }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; margin: auto; border: none; background: transparent; color: var(--text);
+      width: min(100%, 480px); max-height: 100dvh; padding: 16px;
+    }
+    .modal-backdrop:modal { overscroll-behavior: contain; }
+    .modal-backdrop::backdrop { background: rgba(0,0,0,0.75); overflow: hidden; overscroll-behavior: contain; }
+    .modal-box {
+      background: var(--surface); border: 1px solid var(--gold); border-radius: 16px;
+      width: 100%; max-width: 440px; padding: 18px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-box h3 { font-size: 16px; color: var(--gold); margin-bottom: 12px; }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; background: #0b1120; border: 1px solid rgba(255,255,255,0.18); color: #fff;
+      padding: 8px 10px; border-radius: 8px; font-size: 13px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    .card, .tl-note, .exp-title { overflow-wrap: anywhere; }
+    @media (max-width: 600px) {
+      .app-header { flex-wrap: wrap; }
+      .header-actions { width: 100%; justify-content: flex-end; }
+      .hud-top { flex-wrap: wrap; }
+      .hud-btns { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="brand">
+      <h1>🇪🇬 2027 埃及4人10天｜隨身旅遊指揮中心</h1>
+      <p>開羅進 ➔ 夜臥火車 ➔ 尼羅河遊輪 ➔ 國內線返開羅</p>
+    </div>
+    <div class="header-actions">
+      <button class="status-pill" id="gasStatus" onclick="openGasModal()">⚙️ GAS 已設定</button>
+      <button class="icon-btn" onclick="syncFromCloud()">🔄 同步</button>
+    </div>
+  </header>
+
+  <main class="views-container">
+    <!-- 1. 動態路線地圖 -->
+    <section class="view-pane active" id="view-map">
+      <div id="map"></div>
+      <div class="map-layers">
+        <button class="active" onclick="setBaseLayer('dark', this)">暗黑圖</button>
+        <button onclick="setBaseLayer('sat', this)">衛星圖</button>
+        <button onclick="setBaseLayer('vector', this)">羊皮紙</button>
+      </div>
+      <div class="map-hud">
+        <div class="hud-top">
+          <div>
+            <div class="hud-title" id="hudTitle">Day 1｜抵達開羅 Cairo</div>
+            <div class="hud-sub" id="hudSub">🚐 4人專屬休旅車接機</div>
+          </div>
+          <div class="hud-btns">
+            <button class="primary" id="playBtn" onclick="togglePlay()">⏸ 暫停</button>
+            <button onclick="prevDay()">⏮</button>
+            <button onclick="nextDay()">⏭</button>
+            <button onclick="switchTab('schedule')">看時間表 ➔</button>
+          </div>
+        </div>
+        <div class="day-pills" id="mapDayPills"></div>
+      </div>
+    </section>
+
+    <!-- 2. 每日日程時間軸 -->
+    <section class="view-pane" id="view-schedule">
+      <div class="container">
+        <div class="section-header">
+          <h2>📅 每日詳細日程時間軸</h2>
+          <button class="add-btn" onclick="openModal('schedule')">➕ 同伴補充行程/備註</button>
+        </div>
+        <div class="day-selector" id="schedDayTabs"></div>
+        <div class="card" id="dayOverviewCard" style="border-color: var(--border); background: rgba(234,179,8,0.06);"></div>
+        <div id="timelineContainer"></div>
+      </div>
+    </section>
+
+    <!-- 3. 預算與多幣別記帳 -->
+    <section class="view-pane" id="view-budget">
+      <div class="container">
+        <div class="section-header">
+          <h2>💰 4人預算總覽 ＆ 現地記帳（台幣加總）</h2>
+          <button class="add-btn" onclick="openModal('expense')">➕ 記一筆支出</button>
+        </div>
+
+        <div class="summary-grid">
+          <div class="stat-card">
+            <div class="stat-label">全團總支出 (TWD)</div>
+            <div class="stat-val" id="statTotalTwd">NT$ 0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">平均每人分攤 (÷4)</div>
+            <div class="stat-val" id="statPerPerson">NT$ 0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">行前預算 / 現地支出</div>
+            <div class="stat-val" id="statSplitRatio" style="font-size:13px;">—</div>
+          </div>
+        </div>
+
+        <div class="rate-bar">
+          <span>💱 預設換算匯率（記帳可切換幣別，自動加總為台幣）：</span>
+          <span>1 USD = <input type="number" step="0.1" id="rateUsd" value="32.5" min="0.0001" onchange="renderBudget()" /> TWD</span>
+          <span>1 EGP = <input type="number" step="0.01" id="rateEgp" value="0.65" min="0.0001" onchange="renderBudget()" /> TWD</span>
+        </div>
+
+        <div class="card">
+          <div style="font-size:13px; font-weight:700; color:var(--gold); margin-bottom:8px;">📋 支出明細（支援 TWD / USD / EGP 切換）</div>
+          <div id="expenseList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 行前通知與可勾選清單 -->
+    <section class="view-pane" id="view-checklist">
+      <div class="container">
+        <div class="section-header">
+          <h2>🎒 行前重要通知 ＆ 應備清單</h2>
+          <button class="add-btn" onclick="openModal('checklist')">➕ 新增清單項目</button>
+        </div>
+        <div class="card">
+          <h3 style="font-size:14px; color:var(--nile); margin-bottom:8px;">📢 埃及行前必讀通知</h3>
+          <div id="noticeList"></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:14px; color:var(--gold); margin-bottom:8px;">✅ 隨身與行李打勾清單</h3>
+          <div id="packingList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 聯絡人與憑證卡 -->
+    <section class="view-pane" id="view-contacts">
+      <div class="container">
+        <div class="section-header">
+          <h2>📞 聯絡人、飯店阿拉伯文地址 ＆ 憑證</h2>
+          <button class="add-btn" onclick="openModal('contact')">➕ 新增聯絡/保單憑證</button>
+        </div>
+        <div id="contactsList"></div>
+      </div>
+    </section>
+
+    <!-- 6. 埃及生存工具箱 -->
+    <section class="view-pane" id="view-tools">
+      <div class="container">
+        <div class="section-header">
+          <h2>🗣️ 埃及現地生存工具箱</h2>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:15px; color:var(--gold); margin-bottom:4px;">🧮 殺價 ＆ 小費三幣即時換算器</h3>
+          <p style="font-size:12px; color:var(--muted);">輸入任一幣別，立刻換算其他兩種幣別（防止市集報價搞混）</p>
+          <div class="calc-grid">
+            <div class="calc-field">
+              <label>🇪🇬 埃鎊 (EGP)</label>
+              <input type="number" id="calcEgp" placeholder="100" oninput="convertCurrency('EGP')" />
+            </div>
+            <div class="calc-field">
+              <label>🇺🇸 美金 (USD)</label>
+              <input type="number" id="calcUsd" placeholder="2" oninput="convertCurrency('USD')" />
+            </div>
+            <div class="calc-field">
+              <label>🇹🇼 台幣 (TWD)</label>
+              <input type="number" id="calcTwd" placeholder="65" oninput="convertCurrency('TWD')" />
+            </div>
+          </div>
+          <p style="font-size:11.5px; color:#bae6fd; margin-top:10px;">💡 小費行情參考：飯店提行李/房務約 20-50 EGP（或 $1 USD）、廁所清潔員約 10-20 EGP、包車司機/導遊依約定按天計算。</p>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:15px; color:var(--gold); margin-bottom:8px;">🪧 實用阿拉伯語大字卡（可直接拿給當地人看）</h3>
+          <div class="phrase-card">
+            <div><div style="font-weight:700;">不要，謝謝（婉拒兜售神句）</div><div style="font-size:12px;color:var(--muted);">La, Shukran (拉・舒克蘭)</div></div>
+            <div class="phrase-ar">لا، شكراً</div>
+          </div>
+          <div class="phrase-card">
+            <div><div style="font-weight:700;">這個多少錢？</div><div style="font-size:12px;color:var(--muted);">Bikam da? (比卡姆・達)</div></div>
+            <div class="phrase-ar">بكام ده؟</div>
+          </div>
+          <div class="phrase-card">
+            <div><div style="font-weight:700;">太貴了！算便宜一點</div><div style="font-size:12px;color:var(--muted);">Ghali awi! (加利・阿威)</div></div>
+            <div class="phrase-ar">غالي أوي!</div>
+          </div>
+          <div class="phrase-card">
+            <div><div style="font-weight:700;">洗手間／廁所在哪裡？</div><div style="font-size:12px;color:var(--muted);">Fein el-hammam? (費恩・哈曼)</div></div>
+            <div class="phrase-ar">فين الحمام؟</div>
+          </div>
+          <div class="phrase-card" style="border:none;">
+            <div><div style="font-weight:700;">你好 / 謝謝</div><div style="font-size:12px;color:var(--muted);">Salam Alaykum / Shukran</div></div>
+            <div class="phrase-ar">السلام عليكم / شكراً</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Tab Navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="map" onclick="switchTab('map')"><span class="ico">🗺️</span><span>路線動畫</span></button>
+    <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')"><span class="ico">📅</span><span>每日日程</span></button>
+    <button class="nav-btn" data-tab="budget" onclick="switchTab('budget')"><span class="ico">💰</span><span>預算記帳</span></button>
+    <button class="nav-btn" data-tab="checklist" onclick="switchTab('checklist')"><span class="ico">🎒</span><span>行前清單</span></button>
+    <button class="nav-btn" data-tab="contacts" onclick="switchTab('contacts')"><span class="ico">📞</span><span>聯絡憑證</span></button>
+    <button class="nav-btn" data-tab="tools" onclick="switchTab('tools')"><span class="ico">🗣️</span><span>生存工具</span></button>
+  </nav>
+
+  <!-- Dynamic Modal for Adding Data & GAS URL Setup -->
+  <dialog class="modal-backdrop" id="modalBackdrop" aria-label="編輯旅遊資料">
+    <div class="modal-box" id="modalContent"></div>
+  </dialog>
+
+<script>
+  // ========================
+  // 1. STATE & DEFAULT DATA
+  // ========================
+  const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbx7pnTRPdFmpnr9VT4bjlw4K8zXPvQzEtpRnkpnVhVjZ10kvrZiL_AEjz-cDqE9iAh7/exec";
+  function readStorage(key) { try { return localStorage.getItem(key); } catch { return null; } }
+  function writeStorage(key, value) {
+    try { localStorage.setItem(key, value); return true; }
+    catch { return false; }
+  }
+  function validGasUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.origin === 'https://script.google.com' &&
+        /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname) && !url.search && !url.hash;
+    } catch { return false; }
+  }
+  let GAS_URL = readStorage('egypt_gas_url') || DEFAULT_GAS_URL;
+  if (!validGasUrl(GAS_URL)) GAS_URL = DEFAULT_GAS_URL;
+  let selectedSchedDay = 1;
+
+  let appData = {
+    Days: [
+      { day: 1, date_label: "Day 1", title: "抵達開羅 Cairo｜文明起點", transport: "🚐 4人專屬休旅車接機", mode: "car", from_lat: 30.1114, from_lng: 31.4139, to_lat: 30.0444, to_lng: 31.2357, tip: "💡 4人分攤包車極划算！提前預訂接機避開機場外計程車議價混亂。" },
+      { day: 2, date_label: "Day 2", title: "吉薩金字塔群 ＆ 大埃及博物館", transport: "🚐 4人全天包車＋導遊", mode: "car", from_lat: 30.0444, from_lng: 31.2357, to_lat: 29.9792, to_lng: 31.1342, tip: "☀️ 9月白天約36°C，務必早上8點前衝戶外金字塔，11點後進 GEM 吹冷氣。" },
+      { day: 3, date_label: "Day 3", title: "開羅市區巡禮 ➔ 夜臥火車南下", transport: "🚂 Abela 頭等夜臥火車", mode: "train", from_lat: 30.0444, from_lng: 31.2357, to_lat: 24.0889, to_lng: 32.8998, tip: "🚂 4人剛好訂2間雙人包廂！火車冷氣強，記得帶薄外套與耳塞。" },
+      { day: 4, date_label: "Day 4", title: "抵達亞斯文 Aswan｜努比亞風情", transport: "🚐 包車 ＋ ⛵ 三角風帆", mode: "car", from_lat: 24.0889, from_lng: 32.8998, to_lat: 24.0255, to_lng: 32.8842, tip: "⛵ 亞斯文高壩可快速路過，把體力留給水上菲萊神廟與傍晚風帆放空。" },
+      { day: 5, date_label: "Day 5", title: "阿布辛貝震撼之旅 ➔ 登尼羅河遊輪", transport: "🚐 凌晨專車往返 ➔ 🚢 登船", mode: "car", from_lat: 24.0889, from_lng: 32.8998, to_lat: 22.3372, to_lng: 31.6258, tip: "🔥 4人包小巴凌晨4點出發最自由，11點前拍完照就能回遊輪吹冷氣吃午餐。" },
+      { day: 6, date_label: "Day 6", title: "遊輪順流北上｜康孟坡 ＆ 艾德芙", transport: "🚢 尼羅河五星遊輪", mode: "cruise", from_lat: 24.0889, from_lng: 32.8998, to_lat: 24.9778, to_lng: 32.8732, tip: "🚢 順流航行極穩！兩座神廟若怕審美疲勞，可重點逛艾德芙神廟。" },
+      { day: 7, date_label: "Day 7", title: "抵達古都盧克索 Luxor｜東岸神廟群", transport: "🚢 遊輪靠岸 ＋ 🚐 東岸包車", mode: "cruise", from_lat: 24.9778, from_lng: 32.8732, to_lat: 25.7188, to_lng: 32.6573, tip: "✨ 盧克索神廟選下午4點半後進場，一次收穫夕陽金光與夜間打燈。" },
+      { day: 8, date_label: "Day 8", title: "盧克索西岸｜熱氣球日出 ＆ 帝王谷", transport: "🎈 首班熱氣球 ＋ 🚐 包車", mode: "car", from_lat: 25.7188, from_lng: 32.6573, to_lat: 25.7402, to_lng: 32.6014, tip: "🎈 熱氣球務必訂第一批日出飛行，降落後趁清晨涼爽進帝王谷。" },
+      { day: 9, date_label: "Day 9", title: "盧克索飛返開羅｜老城區與市集採買", transport: "✈️ 埃及航空國內線", mode: "flight", from_lat: 25.6710, from_lng: 32.7066, to_lat: 30.0475, to_lng: 31.2623, tip: "✈️ 國內線飛行僅1小時10分，省去10小時拉車，下午專心逛哈利利市集。" },
+      { day: 10, date_label: "Day 10", title: "開羅自由補遺 ➔ 滿載而歸", transport: "🚐 專車送機返程", mode: "car", from_lat: 30.0475, from_lng: 31.2623, to_lat: 30.1114, to_lng: 31.4139, tip: "🛫 開羅機場安檢層層關卡較耗時，務必提前3.5小時抵達機場。" }
+    ],
+    Schedule: [
+      { id: "S01", day: 1, time: "14:30", spot: "開羅國際機場 (CAI)", category: "交通", note: "辦理落地簽($25 USD/人)、買當地網卡(Orange/Vodafone)、專車接機", lat: 30.1114, lng: 31.4139, added_by: "系統預設" },
+      { id: "S02", day: 1, time: "18:30", spot: "尼羅河畔晚餐", category: "餐飲", note: "推薦 Abou El Sid 傳統埃及料理，適應口味", lat: 30.0561, lng: 31.2243, added_by: "系統預設" },
+      { id: "S03", day: 2, time: "07:30", spot: "吉薩金字塔群 (Giza Pyramids)", category: "景點", note: "門票刷卡約 700 EGP；胡夫金字塔內部視體力加購", lat: 29.9792, lng: 31.1342, added_by: "系統預設" },
+      { id: "S04", day: 2, time: "09:30", spot: "人面獅身像 ＆ 全景拍照點", category: "景點", note: "騎駱駝務必先談好總價與小費(建議 10-15 USD/人)", lat: 29.9753, lng: 31.1376, added_by: "系統預設" },
+      { id: "S05", day: 2, time: "12:30", spot: "大埃及博物館 (GEM)", category: "景點", note: "吹冷氣看圖坦卡門完整文物，館內餐廳用午餐", lat: 29.9958, lng: 31.1186, added_by: "系統預設" },
+      { id: "S06", day: 3, time: "09:30", spot: "薩拉丁城堡 ＆ 阿里清真寺", category: "景點", note: "俯瞰開羅老城天際線，進清真寺需脫鞋/注意服裝", lat: 30.0287, lng: 31.2599, added_by: "系統預設" },
+      { id: "S07", day: 3, time: "15:00", spot: "哈利利市集 (Khan el-Khalili)", category: "購物", note: "先探路喝薄荷茶，第9天回來再集中大採買", lat: 30.0477, lng: 31.2623, added_by: "系統預設" },
+      { id: "S08", day: 3, time: "20:00", spot: "吉薩火車站 ➔ Abela 夜臥火車", category: "交通", note: "4人訂2間雙人包廂(約 $90-110 USD/人)，含晚餐與早餐", lat: 30.0108, lng: 31.2119, added_by: "系統預設" },
+      { id: "S09", day: 4, time: "09:30", spot: "抵達亞斯文 ＆ 菲萊神廟 (Philae)", category: "景點", note: "需搭接駁小船登島，水上神廟拍照極美", lat: 24.0255, lng: 32.8842, added_by: "系統預設" },
+      { id: "S10", day: 4, time: "16:30", spot: "尼羅河三角風帆 (Felucca)", category: "體驗", note: "傍晚搭無動力風帆看日落，順遊努比亞村", lat: 24.0889, lng: 32.8998, added_by: "系統預設" },
+      { id: "S11", day: 5, time: "04:00", spot: "凌晨包車出發前往阿布辛貝", category: "交通", note: "單程約 3.5 小時，請飯店準備早餐盒帶車上吃", lat: 24.0889, lng: 32.8998, added_by: "系統預設" },
+      { id: "S12", day: 5, time: "08:00", spot: "阿布辛貝神廟 (Abu Simbel)", category: "景點", note: "拉美西斯二世巨型岩窟神廟，停留約 2 小時", lat: 22.3372, lng: 31.6258, added_by: "系統預設" },
+      { id: "S13", day: 5, time: "13:30", spot: "登船入住尼羅河五星遊輪", category: "住宿", note: "辦理 Check-in、船上自助午餐、甲板泳池休息", lat: 24.0934, lng: 32.9005, added_by: "系統預設" },
+      { id: "S14", day: 6, time: "08:00", spot: "康孟坡雙神殿 (Kom Ombo)", category: "景點", note: "遊輪靠岸步行即達，參觀鱷魚木乃伊博物館", lat: 24.4522, lng: 32.9282, added_by: "系統預設" },
+      { id: "S15", day: 6, time: "14:30", spot: "艾德芙神廟 (Edfu Temple)", category: "景點", note: "搭馬車或接駁車前往，保存最完整的荷魯斯神廟", lat: 24.9778, lng: 32.8732, added_by: "系統預設" },
+      { id: "S16", day: 7, time: "08:30", spot: "卡納克神廟 (Karnak Temple)", category: "景點", note: "世界最大柱廳，建議一早進場避開人潮與高溫", lat: 25.7188, lng: 32.6573, added_by: "系統預設" },
+      { id: "S17", day: 7, time: "17:00", spot: "盧克索神廟 (Luxor Temple)", category: "景點", note: "傍晚進場看日落＋夜間燈光秀，震撼度滿分", lat: 25.6995, lng: 32.6391, added_by: "系統預設" },
+      { id: "S18", day: 8, time: "04:30", spot: "盧克索首班熱氣球日出", category: "體驗", note: "務必選 Sunrise 第一飛，俯瞰帝王谷與尼羅河綠洲", lat: 25.7369, lng: 32.6075, added_by: "系統預設" },
+      { id: "S19", day: 8, time: "07:30", spot: "帝王谷 (Valley of the Kings)", category: "景點", note: "門票含3座墓室，推薦加購賽提一世或圖坦卡門墓", lat: 25.7402, lng: 32.6014, added_by: "系統預設" },
+      { id: "S20", day: 8, time: "10:30", spot: "哈特謝普蘇特女王神廟", category: "景點", note: "三層柱廊神廟＋門農巨像拍照，中午回飯店休息", lat: 25.7383, lng: 32.6065, added_by: "系統預設" },
+      { id: "S21", day: 9, time: "10:00", spot: "盧克索機場 (LXR) 飛返開羅", category: "交通", note: "埃及航空國內線約 1 小時 10 分抵達開羅", lat: 25.6710, lng: 32.7066, added_by: "系統預設" },
+      { id: "S22", day: 9, time: "15:00", spot: "哈利利市集大採買 ＆ 費沙維咖啡館", category: "購物", note: "採買香精瓶、莎草紙畫、椰棗，百年咖啡館喝薄荷茶", lat: 30.0477, lng: 31.2623, added_by: "系統預設" },
+      { id: "S23", day: 10, time: "11:00", spot: "前往開羅機場搭機返台", category: "交通", note: "預留 3.5 小時安檢與退稅時間", lat: 30.1114, lng: 31.4139, added_by: "系統預設" }
+    ],
+    Expenses: [
+      { id: "E01", phase: "行前預算", category: "機票", item: "台灣 ⇄ 開羅來回機票 (4人)", amount: 128000, currency: "TWD", payer: "公費", split_among: "全員4人", note: "約 32,000 TWD/人" },
+      { id: "E02", phase: "行前預算", category: "交通", item: "埃及航空國內線 盧克索➔開羅 (4人)", amount: 420, currency: "USD", payer: "公費", split_among: "全員4人", note: "約 $105 USD/人" },
+      { id: "E03", phase: "行前預算", category: "住宿遊輪", item: "尼羅河五星遊輪 4天3夜 (2間雙人房)", amount: 1100, currency: "USD", payer: "公費", split_among: "全員4人", note: "含三餐自助餐" },
+      { id: "E04", phase: "行前預算", category: "交通", item: "開羅夜臥火車頭等艙 (2間雙人包廂)", amount: 400, currency: "USD", payer: "公費", split_among: "全員4人", note: "含早晚餐" },
+      { id: "E05", phase: "行前預算", category: "包車導覽", item: "開羅＋亞斯文＋阿布辛貝＋盧克索 4人包車", amount: 950, currency: "USD", payer: "公費", split_among: "全員4人", note: "4人平分超划算" },
+      { id: "E06", phase: "行前預算", category: "體驗", item: "盧克索日出熱氣球 (4人)", amount: 360, currency: "USD", payer: "公費", split_among: "全員4人", note: "約 $90 USD/人" },
+      { id: "E07", phase: "行前預算", category: "住宿", item: "開羅＋盧克索陸地飯店 5晚 (2間雙人房)", amount: 750, currency: "USD", payer: "公費", split_among: "全員4人", note: "平均每晚 $75/房" },
+      { id: "E08", phase: "現地支出", category: "簽證", item: "開羅機場落地簽證貼紙 (4人)", amount: 100, currency: "USD", payer: "公費", split_among: "全員4人", note: "現場只收乾淨美金現鈔 ($25/人)" },
+      { id: "E09", phase: "現地支出", category: "門票", item: "吉薩金字塔群 ＆ GEM 門票 (4人)", amount: 6800, currency: "EGP", payer: "公費", split_among: "全員4人", note: "埃及景點門票一律刷卡不收現金" }
+    ],
+    Checklist: [
+      { id: "C01", section: "行前通知", category: "簽證與現金", item: "每人準備 $25 USD 乾淨無摺痕美金現鈔（辦落地簽用）", owner: "全員", checked: false, note: "銀行櫃檯換鈔時務必指定 2013 年後新版無污損美金" },
+      { id: "C02", section: "行前通知", category: "刷卡規範", item: "準備 2 張海外高回饋實體信用卡（支援感應/PIN碼）", owner: "全員", checked: false, note: "埃及所有古蹟門票皆強制刷卡，不收現金" },
+      { id: "C03", section: "行前通知", category: "氣候穿搭", item: "9月白天 35-38°C，準備透氣長袖防曬衣、寬簷帽、墨鏡", owner: "全員", checked: false, note: "沙漠紫外線極強，物理防曬最有效" },
+      { id: "C04", section: "應備清單", category: "證件財物", item: "護照正本（效期6個月以上）＋ 電子機票/訂房影本", owner: "個人", checked: false, note: "建議手機存離線 PDF 備份" },
+      { id: "C05", section: "應備清單", category: "醫藥保健", item: "腸胃藥、止瀉藥、電解質粉、暈車藥、防蚊液", owner: "個人", checked: false, note: "避免生飲自來水與路邊冰塊" },
+      { id: "C06", section: "應備清單", category: "3C電源", item: "歐規雙圓孔轉接頭 (220V)、行動電源、網卡退卡針", owner: "個人", checked: false, note: "飯店插座較少，建議帶一顆多孔快充頭" },
+      { id: "C07", section: "應備清單", category: "舒適小物", item: "頸枕、耳塞、眼罩、保濕乳液、濕紙巾", owner: "個人", checked: false, note: "夜臥火車與凌晨拉車阿布辛貝必備" }
+    ],
+    Contacts: [
+      { id: "K01", type: "緊急救援", title: "駐約旦代表處（兼轄埃及急難救助）", subtitle: "外交部旅外國人急難救助專線", phone: "+962-79-555-2605", address_en: "", address_ar: "", booking_ref: "全球免付費 +886-800-085-095", note: "護照遺失或重大意外聯絡窗口" },
+      { id: "K02", type: "當地包車", title: "埃及包車司機 / 地陪窗口", subtitle: "待填入當地聯絡人", phone: "+20-100-000-0000", address_en: "Cairo / Aswan / Luxor", address_ar: "القاهرة / أسوان / الأقصر", booking_ref: "待補訂單編號", note: "確認接機舉牌名稱" },
+      { id: "K03", type: "住宿飯店", title: "開羅市區/吉薩飯店", subtitle: "Day 1 - Day 2 住宿", phone: "+20-2-0000-0000", address_en: "Giza Pyramids Area, Cairo", address_ar: "منطقة أهرامات الجيزة، القاهرة", booking_ref: "待補訂房代號", note: "給計程車司機看阿拉伯文地址" },
+      { id: "K04", type: "遊輪資訊", title: "尼羅河五星遊輪", subtitle: "Day 5 - Day 7 住宿 (4天3夜)", phone: "+20-97-0000-0000", address_en: "Corniche El Nil, Aswan Pier", address_ar: "كورنيش النيل، مرسى أسوان", booking_ref: "待補船名與碼頭", note: "亞斯文登船、盧克索下船" },
+      { id: "K05", type: "住宿飯店", title: "盧克索西岸/東岸飯店", subtitle: "Day 7 - Day 8 住宿", phone: "+20-95-0000-0000", address_en: "Corniche El Nile, Luxor", address_ar: "كورنيش النيل، الأقصر", booking_ref: "待補訂房代號", note: "預約隔天清晨熱氣球接駁大廳" }
+    ]
+  };
+
+  // Keep a local copy before network operations. Pending writes are never blindly retried.
+  const DATA_KEY = 'egypt_trip_data_v1';
+  const PENDING_KEY = 'egypt_trip_pending_v1';
+  const fields = {
+    Days: ['date_label', 'title', 'transport', 'mode', 'tip'],
+    Schedule: ['id', 'time', 'spot', 'category', 'note', 'added_by'],
+    Expenses: ['id', 'phase', 'category', 'item', 'currency', 'payer', 'split_among', 'note'],
+    Checklist: ['id', 'section', 'category', 'item', 'owner', 'note'],
+    Contacts: ['id', 'type', 'title', 'subtitle', 'phone', 'address_en', 'address_ar', 'booking_ref', 'note']
+  };
+  function validateData(data, base = appData) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('資料格式錯誤');
+    const result = {};
+    for (const [tab, keys] of Object.entries(fields)) {
+      const rows = data[tab] === undefined ? base[tab] : data[tab];
+      if (!Array.isArray(rows) || (tab === 'Days' && !rows.length)) throw new Error(tab + ' 必須是有效陣列');
+      const ids = new Set();
+      result[tab] = rows.map(row => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error(tab + ' 項目格式錯誤');
+        const record = Object.fromEntries(keys.map(key => [key, String(row[key] ?? '')]));
+        const numeric = (key, min, max) => {
+          if (row[key] === '' || row[key] == null || !Number.isFinite(Number(row[key])) || Number(row[key]) < min || Number(row[key]) > max)
+            throw new Error(tab + ' 的 ' + key + ' 無效');
+          record[key] = Number(row[key]);
+        };
+        if (tab === 'Days' || tab === 'Schedule') {
+          numeric('day', 1, 10);
+          if (!Number.isInteger(record.day)) throw new Error('天數必須為整數');
+        }
+        if (tab === 'Days') {
+          for (const key of ['from_lat', 'to_lat']) numeric(key, -90, 90);
+          for (const key of ['from_lng', 'to_lng']) numeric(key, -180, 180);
+          if (!['car', 'train', 'cruise', 'flight'].includes(record.mode)) record.mode = 'car';
+        }
+        if (tab === 'Schedule') {
+          record.lat = row.lat === '' || row.lat == null ? '' : Number(row.lat);
+          record.lng = row.lng === '' || row.lng == null ? '' : Number(row.lng);
+          if (record.lat !== '') numeric('lat', -90, 90);
+          if (record.lng !== '') numeric('lng', -180, 180);
+        }
+        if (tab === 'Expenses') {
+          numeric('amount', 0, Number.MAX_SAFE_INTEGER);
+          record.currency = record.currency.toUpperCase();
+          if (!['TWD', 'USD', 'EGP'].includes(record.currency)) throw new Error('不支援的幣別');
+          for (const key of ['rate_to_twd', 'twd_total']) {
+            if (row[key] !== undefined) numeric(key, 0, Number.MAX_SAFE_INTEGER);
+          }
+        }
+        if (tab === 'Checklist') record.checked = row.checked === true || String(row.checked).toUpperCase() === 'TRUE';
+        const id = tab === 'Days' ? record.day : record.id;
+        if (!id || ids.has(id)) throw new Error(tab + ' 的識別碼為空或重複');
+        ids.add(id);
+        return record;
+      });
+    }
+    const days = new Set(result.Days.map(d => d.day));
+    if (result.Schedule.some(row => !days.has(row.day))) throw new Error('行程天數不在路線中');
+    return result;
+  }
+  let pendingWrites = [];
+  try {
+    const saved = JSON.parse(readStorage(DATA_KEY) || 'null');
+    if (saved) appData = validateData(saved);
+    const pending = JSON.parse(readStorage(PENDING_KEY) || '[]');
+    if (Array.isArray(pending)) pendingWrites = pending.filter(p => validGasUrl(p.url) && fields[p.payload?.tab] && p.token);
+  } catch (err) { console.warn('忽略無效的本機資料', err); }
+  function persistData() {
+    const saved = writeStorage(DATA_KEY, JSON.stringify(appData));
+    const queued = writeStorage(PENDING_KEY, JSON.stringify(pendingWrites));
+    if (!saved || !queued) alert('瀏覽器無法儲存資料，請勿關閉頁面，並確認雲端同步成功。');
+  }
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text != null) element.textContent = text;
+    return element;
+  }
+  function getRates() {
+    return Object.fromEntries([['USD', 'rateUsd', 32.5], ['EGP', 'rateEgp', 0.65]].map(([currency, id, fallback]) => {
+      const input = document.getElementById(id);
+      const rate = Number(input.value);
+      if (!Number.isFinite(rate) || rate <= 0) input.value = fallback;
+      return [currency, Number(input.value)];
+    }));
+  }
+
+  // ========================
+  // 2. GAS CLOUD SYNC ENGINE
+  // ========================
+  function updateGasBadge() {
+    const el = document.getElementById('gasStatus');
+    const pending = pendingWrites.filter(p => p.url === GAS_URL).length;
+    el.textContent = pending ? `🟡 ${pending} 筆待確認・已存本機` : '⚙️ GAS 已設定';
+    el.classList.remove('connected');
+  }
+  let cloudReadSerial = 0;
+  async function syncFromCloud(silent = false) {
+    if (!GAS_URL) return openGasModal();
+    const serial = ++cloudReadSerial;
+    const url = GAS_URL;
+    const el = document.getElementById('gasStatus');
+    el.textContent = '🔄 同步中...';
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      if (json.status !== 'ok' || !json.data) throw new Error(json.message || '回傳格式錯誤');
+      const next = validateData(json.data);
+      if (serial !== cloudReadSerial || url !== GAS_URL) return;
+      pendingWrites = pendingWrites.filter(entry => {
+        if (entry.url !== url) return true;
+        const payload = entry.payload;
+        const rows = next[payload.tab];
+        const id = payload.record?.id || payload.id;
+        const remote = rows.find(row => row.id === id);
+        const expected = payload.action === 'toggle_check' ? { checked: payload.checked } : payload.record;
+        if (remote && Object.entries(expected).every(([key, value]) => String(remote[key] ?? '') === String(value ?? ''))) return false;
+        if (payload.action === 'toggle_check') {
+          if (remote) remote.checked = payload.checked;
+        } else if (payload.action === 'append' && payload.record) {
+          if (remote) Object.assign(remote, payload.record);
+          else rows.push(payload.record);
+        }
+        return true;
+      });
+      appData = validateData(next);
+      currentDayIdx = Math.min(currentDayIdx, appData.Days.length - 1);
+      persistData();
+      renderAll();
+      updateGasBadge();
+      if (!pendingWrites.some(p => p.url === url)) {
+        el.textContent = '🟢 同步完成';
+        el.classList.add('connected');
+      }
+    } catch (err) {
+      if (serial !== cloudReadSerial || url !== GAS_URL) return;
+      updateGasBadge();
+      el.textContent = '🟡 雲端同步失敗・保留本機資料';
+      if (!silent) alert('同步失敗，請確認 GAS 部署與存取權限：' + err.message);
+    }
+  }
+  async function pushToGas(payload) {
+    const url = GAS_URL;
+    pendingWrites.push({ token: crypto.randomUUID(), url, payload });
+    persistData();
+    updateGasBadge();
+    try {
+      // GAS redirects require a simple POST. An opaque response does not prove a successful write.
+      await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) });
+      await syncFromCloud(true);
+      if (pendingWrites.some(p => p.url === url)) alert('資料已存本機；雲端尚未確認寫入。稍後點「同步」查詢，請勿重複新增。');
+      return !pendingWrites.some(p => p.url === url);
+    } catch (err) {
+      console.error('GAS POST error:', err);
+      updateGasBadge();
+      alert('雲端寫入未確認，資料已保留本機。稍後點「同步」查詢，請勿重複新增。');
+      return false;
+    }
+  }
+
+  // ========================
+  // 3. TAB NAVIGATION
+  // ========================
+  function switchTab(tabName) {
+    if (map) map.stop();
+    document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('view-' + tabName).classList.add('active');
+    document.querySelector(`.nav-btn[data-tab="${tabName}"]`).classList.add('active');
+    if (tabName === 'map' && map) {
+      requestAnimationFrame(() => {
+        map.invalidateSize();
+        const d = appData.Days[currentDayIdx];
+        map.fitBounds(L.latLngBounds([[d.from_lat, d.from_lng], [d.to_lat, d.to_lng]]).pad(0.65), { maxZoom: 8, animate: false });
+      });
+    }
+  }
+
+  // ========================
+  // 4. LEAFLET MAP ANIMATION
+  // ========================
+  let map = null;
+  let currentDayIdx = 0, progress = 0, isPlaying = true, lastFrame = null;
+  if (typeof L !== 'undefined') {
+  map = L.map('map', { zoomControl: false }).setView([26.5, 31.8], 6);
+  const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 18 }).addTo(map);
+  const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17 });
+  const egyptBorder = L.polygon([[31.5, 25.0], [31.6, 34.2], [29.5, 34.9], [28.0, 34.4], [22.0, 36.8], [22.0, 25.0]], { color: '#eab308', weight: 1.5, fillColor: '#292218', fillOpacity: 0.25, dashArray: '4,4' }).addTo(map);
+  const nileRiver = L.polyline([[31.4, 30.4], [30.04, 31.23], [29.0, 31.1], [27.2, 31.18], [26.15, 32.7], [25.68, 32.64], [24.97, 32.87], [24.08, 32.90], [22.33, 31.62]], { color: '#0284c7', weight: 4, opacity: 0.65 }).addTo(map);
+  const vectorGroup = L.layerGroup([egyptBorder, nileRiver]);
+
+  function setBaseLayer(type, btn) {
+    document.querySelectorAll('.map-layers button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    map.removeLayer(darkLayer); map.removeLayer(satLayer);
+    if (type === 'dark') { darkLayer.addTo(map); egyptBorder.setStyle({ fillOpacity: 0.15 }); }
+    else if (type === 'sat') { satLayer.addTo(map); egyptBorder.setStyle({ fillOpacity: 0.05 }); }
+    else { egyptBorder.setStyle({ fillOpacity: 0.75, fillColor: '#2c2315' }); vectorGroup.addTo(map); }
+  }
+
+  [
+    { name: "開羅 Cairo", coords: [30.0444, 31.2357] },
+    { name: "吉薩 Giza", coords: [29.9792, 31.1342] },
+    { name: "盧克索 Luxor", coords: [25.6872, 32.6396] },
+    { name: "亞斯文 Aswan", coords: [24.0889, 32.8998] },
+    { name: "阿布辛貝 Abu Simbel", coords: [22.3372, 31.6258] }
+  ].forEach(c => {
+    L.circleMarker(c.coords, { radius: 4.5, color: '#fef08a', fillColor: '#eab308', fillOpacity: 1, weight: 2 })
+      .addTo(map).bindTooltip(c.name, { permanent: true, direction: 'right', className: 'city-label', offset: [6, 0] });
+  });
+
+  const modeColors = { car: '#eab308', train: '#f97316', cruise: '#38bdf8', flight: '#c084fc' };
+  const modeIcons = { car: '🚐', train: '🚂', cruise: '🚢', flight: '✈️' };
+  let routeLines = [];
+  const activeLine = L.polyline([], { color: '#ffffff', weight: 5, opacity: 0.9 }).addTo(map);
+  const vehicleIcon = L.divIcon({ className: 'vehicle-marker', html: '🚐', iconSize: [28, 28], iconAnchor: [14, 14] });
+  const vehicleMarker = L.marker([30.1114, 31.4139], { icon: vehicleIcon, zIndexOffset: 1000 }).addTo(map);
+
+  function renderMapRoutes() {
+    routeLines.forEach(l => map.removeLayer(l));
+    routeLines = appData.Days.map(d => {
+      const from = [Number(d.from_lat), Number(d.from_lng)];
+      const to = [Number(d.to_lat), Number(d.to_lng)];
+      const pts = d.mode === 'flight' ? [from, [(from[0]+to[0])/2 + 0.6, (from[1]+to[1])/2 - 1.2], to] : [from, to];
+      return L.polyline(pts, {
+        color: modeColors[d.mode] || '#eab308', weight: 3.5, opacity: 0.35,
+        dashArray: d.mode === 'train' ? '8, 8' : (d.mode === 'flight' ? '4, 8' : null)
+      }).addTo(map);
+    });
+
+    const pills = document.getElementById('mapDayPills');
+    pills.innerHTML = appData.Days.map((d, i) => `<button class="day-pill ${i===currentDayIdx?'active':''}" onclick="jumpToDay(${i})">D${Number(d.day)}</button>`).join('');
+  }
+
+  function jumpToDay(idx) {
+    currentDayIdx = idx;
+    progress = 0;
+    const d = appData.Days[idx];
+    if (!d) return;
+    selectedSchedDay = Number(d.day);
+    document.getElementById('hudTitle').innerText = `Day ${d.day}｜${d.title}`;
+    document.getElementById('hudSub').innerText = d.transport;
+    document.querySelectorAll('.day-pill').forEach((p, i) => p.classList.toggle('active', i === idx));
+    routeLines.forEach((l, i) => l.setStyle({ opacity: i === idx ? 0.95 : 0.3, weight: i === idx ? 5 : 3 }));
+
+    const from = [Number(d.from_lat), Number(d.from_lng)];
+    const to = [Number(d.to_lat), Number(d.to_lng)];
+    vehicleIcon.options.html = modeIcons[d.mode] || '🚐';
+    vehicleMarker.setIcon(vehicleIcon);
+    vehicleMarker.setLatLng(from);
+    activeLine.setStyle({ color: modeColors[d.mode] || '#eab308' });
+    activeLine.setLatLngs([from]);
+    if (document.getElementById('view-map').classList.contains('active')) {
+      map.flyToBounds(L.latLngBounds([from, to]).pad(0.65), { duration: 0.8, maxZoom: 8 });
+    }
+    renderSchedule();
+  }
+
+  function togglePlay() {
+    isPlaying = !isPlaying;
+    document.getElementById('playBtn').innerText = isPlaying ? '⏸ 暫停' : '▶ 播放';
+  }
+  function nextDay() { jumpToDay((currentDayIdx + 1) % appData.Days.length); }
+  function prevDay() { jumpToDay((currentDayIdx - 1 + appData.Days.length) % appData.Days.length); }
+
+  function animateMap(timestamp) {
+    const delta = lastFrame == null ? 0 : Math.min(timestamp - lastFrame, 100);
+    lastFrame = timestamp;
+    if (isPlaying && !document.hidden && document.getElementById('view-map').classList.contains('active') && appData.Days.length) {
+      progress += delta / 8000;
+      const d = appData.Days[currentDayIdx];
+      if (progress >= 1) {
+        jumpToDay((currentDayIdx + 1) % appData.Days.length);
+      } else {
+        const from = [Number(d.from_lat), Number(d.from_lng)];
+        const to = [Number(d.to_lat), Number(d.to_lng)];
+        let pos;
+        if (d.mode === 'flight') {
+          const mid = [(from[0]+to[0])/2 + 0.6, (from[1]+to[1])/2 - 1.2];
+          pos = progress < 0.5
+            ? [from[0]+(mid[0]-from[0])*progress*2, from[1]+(mid[1]-from[1])*progress*2]
+            : [mid[0]+(to[0]-mid[0])*(progress-0.5)*2, mid[1]+(to[1]-mid[1])*(progress-0.5)*2];
+        } else {
+          pos = [from[0]+(to[0]-from[0])*progress, from[1]+(to[1]-from[1])*progress];
+        }
+        vehicleMarker.setLatLng(pos);
+        activeLine.setLatLngs([from, pos]);
+      }
+    }
+    requestAnimationFrame(animateMap);
+  }
+
+  Object.assign(window, { renderMapRoutes, jumpToDay, setBaseLayer, togglePlay, nextDay, prevDay, animateMap });
+  } else {
+    document.getElementById('map').textContent = '地圖載入失敗，請檢查網路；其他頁籤仍可使用。';
+    document.querySelector('.map-layers').hidden = true;
+    document.querySelector('.map-hud').hidden = true;
+  }
+
+  // ========================
+  // 5. RENDER OTHER TABS
+  // ========================
+  function renderSchedule() {
+    const tabs = document.getElementById('schedDayTabs');
+    tabs.replaceChildren(...appData.Days.map(d => {
+      const button = node('button', 'day-chip' + (d.day === selectedSchedDay ? ' active' : ''), 'Day ' + d.day);
+      button.addEventListener('click', () => selectSchedDay(d.day));
+      return button;
+    }));
+    const day = appData.Days.find(d => Number(d.day) === selectedSchedDay) || appData.Days[0];
+    selectedSchedDay = Number(day.day);
+    const overview = document.getElementById('dayOverviewCard');
+    overview.replaceChildren(node('h3', '', `Day ${day.day}｜${day.title}`), node('p', '', day.transport), node('p', '', day.tip));
+    const items = appData.Schedule.filter(s => Number(s.day) === selectedSchedDay).sort((a,b) => String(a.time).localeCompare(String(b.time)));
+    const container = document.getElementById('timelineContainer');
+    container.replaceChildren(...items.map(s => {
+      const card = node('div', 'card timeline-item');
+      const top = node('div', 'tl-top');
+      top.append(node('span', 'tl-time', '🕒 ' + (s.time || '彈性時間')), node('span', 'tl-cat', s.category || '行程'));
+      const footer = node('div', 'tl-footer');
+      const link = node('a', 'nav-link', '📍 Google Maps 導航');
+      const coordinates = s.lat !== '' && s.lng !== '' && s.lat != null && s.lng != null && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng));
+      link.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(coordinates ? `${Number(s.lat)},${Number(s.lng)}` : s.spot + ' Egypt');
+      link.target = '_blank'; link.rel = 'noopener noreferrer';
+      footer.append(node('span', '', '✍️ 編輯者：' + (s.added_by || '同伴')), link);
+      card.append(top, node('div', 'tl-spot', s.spot), node('div', 'tl-note', s.note || ''), footer);
+      return card;
+    }));
+    if (!items.length) container.append(node('div', 'card', '這一天尚無細部時間表，點右上角「➕ 同伴補充行程」新增！'));
+  }
+
+  function selectSchedDay(dayNum) {
+    selectedSchedDay = Number(dayNum);
+    renderSchedule();
+  }
+
+  function renderBudget() {
+    const rates = { TWD: 1, ...getRates() };
+    let total = 0, pre = 0, trip = 0;
+    document.getElementById('expenseList').replaceChildren(...appData.Expenses.map(e => {
+      const amount = Number(e.amount);
+      const currency = e.currency.toUpperCase();
+      const twd = Math.round(amount * rates[currency]);
+      total += twd;
+      if (e.phase === '現地支出') trip += twd; else pre += twd;
+      const row = node('div', 'exp-row');
+      const details = node('div');
+      details.append(node('div', 'exp-title', `[${e.category}] ${e.item}`), node('div', 'exp-meta', `${e.phase} ｜ 付款：${e.payer} ｜ 分攤：${e.split_among} ${e.note || ''}`));
+      const cost = node('div', 'exp-amt');
+      cost.append(node('div', 'exp-twd', 'NT$ ' + twd.toLocaleString()), node('div', 'exp-orig', `${amount.toLocaleString()} ${currency}`));
+      row.append(details, cost);
+      return row;
+    }));
+    document.getElementById('statTotalTwd').textContent = 'NT$ ' + total.toLocaleString();
+    document.getElementById('statPerPerson').textContent = 'NT$ ' + Math.round(total / 4).toLocaleString();
+    document.getElementById('statSplitRatio').textContent = `NT$ ${pre.toLocaleString()} / NT$ ${trip.toLocaleString()}`;
+  }
+
+  function renderChecklist() {
+    const renderRow = c => {
+      const checked = c.checked === true || String(c.checked).toUpperCase() === 'TRUE';
+      const row = node('label', 'chk-item' + (checked ? ' done' : ''));
+      const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = checked;
+      checkbox.addEventListener('change', () => toggleCheckItem(c.id, checkbox.checked));
+      const details = node('div');
+      details.append(node('div', 'chk-title', `[${c.category}] ${c.item} (${c.owner})`), node('div', 'chk-note', c.note || ''));
+      row.append(checkbox, details);
+      return row;
+    };
+    document.getElementById('noticeList').replaceChildren(...appData.Checklist.filter(c => c.section === '行前通知').map(renderRow));
+    document.getElementById('packingList').replaceChildren(...appData.Checklist.filter(c => c.section !== '行前通知').map(renderRow));
+  }
+
+  async function toggleCheckItem(id, checked) {
+    const item = appData.Checklist.find(c => c.id === id);
+    if (item) item.checked = checked;
+    renderChecklist();
+    await pushToGas({ action: 'toggle_check', tab: 'Checklist', id, checked });
+  }
+
+  function renderContacts() {
+    document.getElementById('contactsList').replaceChildren(...appData.Contacts.map(k => {
+      const card = node('div', 'card');
+      card.append(node('div', 'tl-top', `${k.type} ｜ ${k.booking_ref || ''}`), node('h3', '', k.title), node('p', 'exp-meta', k.subtitle || ''));
+      if (k.address_en) card.append(node('p', '', '📍 ' + k.address_en));
+      if (k.address_ar) { const address = node('div', 'ar-box', k.address_ar); address.dir = 'rtl'; card.append(address); }
+      card.append(node('p', 'chk-note', k.note || ''));
+      const actions = node('div', 'copy-row');
+      if (k.phone && /^[+\d ()-]+$/.test(k.phone)) {
+        const phone = node('a', 'mini-btn', '📞 撥打 ' + k.phone);
+        phone.href = 'tel:' + k.phone.replace(/[ ()-]/g, ''); actions.append(phone);
+      }
+      for (const [value, label] of [[k.address_ar, '📋 複製阿拉伯文地址'], [k.booking_ref, '📋 複製編號']]) {
+        if (!value) continue;
+        const button = node('button', 'mini-btn', label);
+        button.addEventListener('click', () => copyText(value)); actions.append(button);
+      }
+      card.append(actions); return card;
+    }));
+  }
+
+  async function copyText(txt) {
+    try { await navigator.clipboard.writeText(txt); alert('已複製：' + txt); }
+    catch { prompt('無法使用剪貼簿，請手動複製：', txt); }
+  }
+
+  function convertCurrency(source) {
+    const { USD: rateUsd, EGP: rateEgp } = getRates();
+    const egpEl = document.getElementById('calcEgp');
+    const usdEl = document.getElementById('calcUsd');
+    const twdEl = document.getElementById('calcTwd');
+
+    let twd = 0;
+    if (source === 'EGP') {
+      twd = (parseFloat(egpEl.value) || 0) * rateEgp;
+      usdEl.value = (twd / rateUsd).toFixed(2);
+      twdEl.value = Math.round(twd);
+    } else if (source === 'USD') {
+      twd = (parseFloat(usdEl.value) || 0) * rateUsd;
+      egpEl.value = Math.round(twd / rateEgp);
+      twdEl.value = Math.round(twd);
+    } else {
+      twd = parseFloat(twdEl.value) || 0;
+      usdEl.value = (twd / rateUsd).toFixed(2);
+      egpEl.value = Math.round(twd / rateEgp);
+    }
+  }
+
+  // ========================
+  // 6. MODALS FOR COLLABORATION
+  // ========================
+  function openGasModal() {
+    const box = document.getElementById('modalContent');
+    box.innerHTML = `
+      <h3>⚙️ Google Apps Script (GAS) 同步設定</h3>
+      <p style="font-size:12px; color:#cbd5e1; margin-bottom:10px; line-height:1.5;">
+        已預設內建專屬 GAS 網頁應用程式網址（結尾為 <code>/exec</code>），全團 4 人打開網頁即自動連通試算表。若未來重新部署新版本，可在此更新網址。
+      </p>
+      <div class="form-group">
+        <label>GAS Web App URL</label>
+        <input type="text" id="gasUrlInput" value="" placeholder="https://script.google.com/macros/s/xxxxx/exec" />
+      </div>
+      <div class="modal-actions">
+        <button class="icon-btn" onclick="resetDefaultGasUrl()">恢復預設網址</button>
+        <button class="icon-btn" onclick="closeModal()">取消</button>
+        <button class="add-btn" onclick="saveGasUrl()">儲存並立即同步</button>
+      </div>
+    `;
+    document.getElementById('gasUrlInput').value = GAS_URL;
+    showModal();
+  }
+
+  function resetDefaultGasUrl() {
+    writeStorage('egypt_gas_url', DEFAULT_GAS_URL);
+    GAS_URL = DEFAULT_GAS_URL;
+    document.getElementById('gasUrlInput').value = GAS_URL;
+  }
+
+  function saveGasUrl() {
+    const url = document.getElementById('gasUrlInput').value.trim() || DEFAULT_GAS_URL;
+    if (!validGasUrl(url)) return alert('請輸入有效的 HTTPS Google Apps Script /exec 網址');
+    GAS_URL = url;
+    writeStorage('egypt_gas_url', GAS_URL);
+    closeModal();
+    updateGasBadge();
+    if (GAS_URL) syncFromCloud();
+  }
+
+  function openModal(type) {
+    const box = document.getElementById('modalContent');
+    if (type === 'schedule') {
+      box.innerHTML = `
+        <h3>➕ 同伴補充日程時間點 (Day ${selectedSchedDay})</h3>
+        <div class="form-group"><label>天數</label><input type="number" id="f_day" min="1" max="10" value="${selectedSchedDay}" /></div>
+        <div class="form-group"><label>時間 (如 14:30)</label><input type="text" id="f_time" placeholder="14:30" /></div>
+        <div class="form-group"><label>地點 / 活動名稱</label><input type="text" id="f_spot" placeholder="例如：克婁巴特拉餐廳吃烤肉" /></div>
+        <div class="form-group"><label>分類</label><select id="f_cat"><option>景點</option><option>餐飲</option><option>交通</option><option>購物</option><option>體驗</option><option>住宿</option></select></div>
+        <div class="form-group"><label>備註 / 門票或提醒</label><textarea id="f_note" rows="2" placeholder="輸入注意事項或 Google 評價重點"></textarea></div>
+        <div class="form-group"><label>你的名字 (誰補充的)</label><input type="text" id="f_by" placeholder="例如：建中 / 桑美" /></div>
+        <div class="modal-actions">
+          <button class="icon-btn" onclick="closeModal()">取消</button>
+          <button class="add-btn" onclick="submitForm('schedule')">送出並同步</button>
+        </div>
+      `;
+    } else if (type === 'expense') {
+      box.innerHTML = `
+        <h3>➕ 記一筆支出（自動換算台幣加總）</h3>
+        <div class="form-group"><label>階段</label><select id="e_phase"><option>現地支出</option><option>行前預算</option></select></div>
+        <div class="form-group"><label>類別</label><select id="e_cat"><option>餐飲</option><option>門票</option><option>交通</option><option>小費</option><option>購物</option><option>住宿遊輪</option><option>機票</option><option>體驗</option></select></div>
+        <div class="form-group"><label>項目名稱</label><input type="text" id="e_item" placeholder="例如：卡納克神廟門票 4張" /></div>
+        <div class="form-group"><label>幣別（記帳可自由切換）</label><select id="e_cur"><option value="EGP">🇪🇬 埃鎊 (EGP)</option><option value="USD">🇺🇸 美金 (USD)</option><option value="TWD">🇹🇼 台幣 (TWD)</option></select></div>
+        <div class="form-group"><label>原幣金額</label><input type="number" id="e_amt" placeholder="例如：2400" /></div>
+        <div class="form-group"><label>先墊付人</label><input type="text" id="e_payer" value="公費" /></div>
+        <div class="form-group"><label>備註</label><input type="text" id="e_note" placeholder="選填" /></div>
+        <div class="modal-actions">
+          <button class="icon-btn" onclick="closeModal()">取消</button>
+          <button class="add-btn" onclick="submitForm('expense')">送出記帳</button>
+        </div>
+      `;
+    } else if (type === 'checklist') {
+      box.innerHTML = `
+        <h3>➕ 新增行前通知 / 應備清單</h3>
+        <div class="form-group"><label>區塊</label><select id="c_sec"><option>應備清單</option><option>行前通知</option></select></div>
+        <div class="form-group"><label>分類</label><input type="text" id="c_cat" value="共用物品" /></div>
+        <div class="form-group"><label>項目內容</label><input type="text" id="c_item" placeholder="例如：多孔延長線、泡麵" /></div>
+        <div class="form-group"><label>負責 / 對象</label><input type="text" id="c_owner" value="全員" /></div>
+        <div class="form-group"><label>備註</label><input type="text" id="c_note" placeholder="選填" /></div>
+        <div class="modal-actions">
+          <button class="icon-btn" onclick="closeModal()">取消</button>
+          <button class="add-btn" onclick="submitForm('checklist')">新增項目</button>
+        </div>
+      `;
+    } else if (type === 'contact') {
+      box.innerHTML = `
+        <h3>➕ 新增聯絡人 / 飯店 / 保單憑證</h3>
+        <div class="form-group"><label>類型</label><select id="k_type"><option>保單憑證</option><option>住宿飯店</option><option>當地包車</option><option>緊急救援</option></select></div>
+        <div class="form-group"><label>標題</label><input type="text" id="k_title" placeholder="例如：建中＆桑美 旅平險保單" /></div>
+        <div class="form-group"><label>副標題 / 說明</label><input type="text" id="k_sub" placeholder="例如：富邦產險 海外突發疾病" /></div>
+        <div class="form-group"><label>電話</label><input type="text" id="k_phone" placeholder="+886-..." /></div>
+        <div class="form-group"><label>訂單 / 保單編號</label><input type="text" id="k_ref" placeholder="輸入編號方便複製" /></div>
+        <div class="form-group"><label>備註</label><input type="text" id="k_note" placeholder="選填" /></div>
+        <div class="modal-actions">
+          <button class="icon-btn" onclick="closeModal()">取消</button>
+          <button class="add-btn" onclick="submitForm('contact')">新增憑證</button>
+        </div>
+      `;
+    }
+    showModal();
+  }
+
+  function showModal() {
+    const dialog = document.getElementById('modalBackdrop');
+    const heading = document.querySelector('#modalContent h3');
+    if (heading) { heading.id = 'modalTitle'; dialog.setAttribute('aria-labelledby', heading.id); }
+    document.querySelectorAll('#modalContent label').forEach(label => {
+      const input = label.parentElement.querySelector('input, select, textarea');
+      if (input) label.htmlFor = input.id;
+    });
+    document.querySelector('#modalContent input, #modalContent select, #modalContent textarea')?.setAttribute('autofocus', '');
+    dialog.showModal();
+  }
+  function closeModal() {
+    document.getElementById('modalBackdrop').close();
+  }
+
+  async function submitForm(type) {
+    if (type === 'schedule') {
+      const rec = {
+        id: 'S' + crypto.randomUUID(),
+        day: Number(document.getElementById('f_day').value) || selectedSchedDay,
+        time: document.getElementById('f_time').value.trim() || '彈性',
+        spot: document.getElementById('f_spot').value.trim(),
+        category: document.getElementById('f_cat').value,
+        note: document.getElementById('f_note').value.trim(),
+        lat: '', lng: '',
+        added_by: document.getElementById('f_by').value.trim() || '同伴'
+      };
+      if (!rec.spot) return alert("請填寫地點名稱");
+      if (!Number.isInteger(rec.day) || !appData.Days.some(d => Number(d.day) === rec.day)) return alert('請選擇有效的行程天數');
+      if (rec.time !== '彈性' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(rec.time)) return alert('請使用 HH:mm 時間格式');
+      appData.Schedule.push(rec);
+      selectedSchedDay = rec.day;
+      renderSchedule();
+      closeModal();
+      await pushToGas({ action: 'append', tab: 'Schedule', record: rec });
+    } else if (type === 'expense') {
+      const cur = document.getElementById('e_cur').value;
+      const amt = parseFloat(document.getElementById('e_amt').value) || 0;
+      const { USD: rateUsd, EGP: rateEgp } = getRates();
+      const rate = cur === 'USD' ? rateUsd : (cur === 'EGP' ? rateEgp : 1);
+      const rec = {
+        id: 'E' + crypto.randomUUID(),
+        phase: document.getElementById('e_phase').value,
+        category: document.getElementById('e_cat').value,
+        item: document.getElementById('e_item').value.trim(),
+        amount: amt,
+        currency: cur,
+        rate_to_twd: rate,
+        twd_total: Math.round(amt * rate),
+        payer: document.getElementById('e_payer').value.trim() || '公費',
+        split_among: '全員4人',
+        note: document.getElementById('e_note').value.trim()
+      };
+      if (!rec.item || !Number.isFinite(amt) || amt <= 0) return alert("請填寫項目與金額");
+      appData.Expenses.push(rec);
+      renderBudget();
+      closeModal();
+      await pushToGas({ action: 'append', tab: 'Expenses', record: rec });
+    } else if (type === 'checklist') {
+      const rec = {
+        id: 'C' + crypto.randomUUID(),
+        section: document.getElementById('c_sec').value,
+        category: document.getElementById('c_cat').value.trim() || '共用',
+        item: document.getElementById('c_item').value.trim(),
+        owner: document.getElementById('c_owner').value.trim() || '全員',
+        checked: false,
+        note: document.getElementById('c_note').value.trim()
+      };
+      if (!rec.item) return alert("請填寫項目內容");
+      appData.Checklist.push(rec);
+      renderChecklist();
+      closeModal();
+      await pushToGas({ action: 'append', tab: 'Checklist', record: rec });
+    } else if (type === 'contact') {
+      const rec = {
+        id: 'K' + crypto.randomUUID(),
+        type: document.getElementById('k_type').value,
+        title: document.getElementById('k_title').value.trim(),
+        subtitle: document.getElementById('k_sub').value.trim(),
+        phone: document.getElementById('k_phone').value.trim(),
+        address_en: '', address_ar: '',
+        booking_ref: document.getElementById('k_ref').value.trim(),
+        note: document.getElementById('k_note').value.trim()
+      };
+      if (!rec.title) return alert("請填寫標題");
+      appData.Contacts.push(rec);
+      renderContacts();
+      closeModal();
+      await pushToGas({ action: 'append', tab: 'Contacts', record: rec });
+    }
+  }
+
+  function renderAll() {
+    const selectedDay = selectedSchedDay;
+    if (map) { renderMapRoutes(); jumpToDay(currentDayIdx); }
+    if (appData.Days.some(d => Number(d.day) === selectedDay)) selectedSchedDay = selectedDay;
+    renderSchedule();
+    renderBudget();
+    renderChecklist();
+    renderContacts();
+  }
+
+  // Associate static labels with their inputs as well.
+  document.querySelectorAll('.calc-field label').forEach(label => {
+    label.htmlFor = label.parentElement.querySelector('input').id;
+  });
+  for (const id of ['rateUsd', 'rateEgp']) document.getElementById(id).setAttribute('aria-label', id === 'rateUsd' ? '美金兌台幣匯率' : '埃鎊兌台幣匯率');
+  document.getElementById('playBtn').setAttribute('aria-label', '播放或暫停路線');
+  document.querySelector('[onclick="prevDay()"]').setAttribute('aria-label', '前一天');
+  document.querySelector('[onclick="nextDay()"]').setAttribute('aria-label', '下一天');
+  // Boot
+  updateGasBadge();
+  renderAll();
+  if (GAS_URL) syncFromCloud(true);
+  if (map) requestAnimationFrame(animateMap);
+</script>
+</body>
+</html>
