@@ -186,7 +186,7 @@
     /* Bottom Navigation */
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; height: 62px; background: var(--surface);
-      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(6, 1fr); z-index: 1000;
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); z-index: 1000;
     }
     .nav-btn {
       background: transparent; border: none; color: var(--muted); display: flex; flex-direction: column;
@@ -215,6 +215,33 @@
     }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
     [hidden] { display: none !important; }
+    .plan-shell { max-width: 1050px; margin: auto; }
+    .plan-hero { padding: clamp(18px, 4vw, 32px); background: linear-gradient(125deg,#192843,#162034 60%,#35301d); border-color: var(--border); }
+    .plan-hero h2 { color: #fff2be; font-size: clamp(24px, 4vw, 38px); margin: 6px 0; }
+    .plan-kicker { color: var(--gold); font-size: 12px; font-weight: 700; }
+    .plan-copy { color: #cbd5e1; font-size: 14px; line-height: 1.6; }
+    .plan-controls, .plan-actions, .plan-votes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .plan-controls { margin: 16px 0 0; }
+    .plan-controls select, .plan-filters select { background: #0b1120; color: var(--text); border: 1px solid #54617a; border-radius: 8px; padding: 8px; }
+    .plan-ribbon, .plan-grid { display: grid; gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 14px; }
+    .plan-ribbon .card, .plan-grid .card { margin: 0; }
+    .plan-ribbon strong { color: #fde68a; display: block; margin-top: 4px; font-size: 20px; }
+    .plan-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+    .plan-card { display: grid; align-content: start; gap: 9px; }
+    .plan-card h3 { font-size: 16px; }
+    .plan-meta, .plan-votes { color: #cbd5e1; font-size: 12px; }
+    .plan-votes span { padding: 3px 7px; border-radius: 6px; background: var(--surface-2); }
+    .plan-votes .approved { color: #bbf7d0; background: #164036; }
+    .plan-card p { white-space: pre-wrap; }
+    .plan-status { min-height: 1.4em; margin-bottom: 8px; color: #fde68a; font-size: 13px; }
+    .plan-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+    #splitPeople { border: 1px solid #54617a; border-radius: 8px; padding: 6px 10px; }
+    #splitPeople label { display: inline-flex; align-items: center; gap: 4px; margin: 4px; }
+    #splitPeople input { width: auto; }
+    @media(max-width: 600px) {
+      .plan-grid { grid-template-columns: 1fr; }
+      .nav-btn { font-size: 9px; }
+    }
     :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
     .card, .tl-note, .exp-title { overflow-wrap: anywhere; }
     @media (max-width: 600px) {
@@ -240,7 +267,37 @@
 
   <main class="views-container">
     <!-- 1. 動態路線地圖 -->
-    <section class="view-pane active" id="view-map">
+    <section class="view-pane active" id="view-plan">
+      <div class="plan-shell">
+        <header class="card plan-hero">
+          <p class="plan-kicker">2027 埃及 · 4 人 · 10 天</p>
+          <h2>四人旅遊規劃台</h2>
+          <p class="plan-copy">整理訂房、交通和每日行程。分配負責人，等四位旅伴確認後再定案。</p>
+          <div class="plan-controls">
+            <label for="planMember">我的旅伴身分</label>
+            <select id="planMember"></select>
+            <button class="icon-btn" id="planRename" type="button">設定暱稱</button>
+          </div>
+          <p class="plan-copy">網站與同步資料可公開存取。請用暱稱，避免填寫護照、保單、訂位代號等個資。</p>
+        </header>
+        <div class="plan-ribbon" id="planSummary"></div>
+        <div class="section-header">
+          <h2>待定事項與預訂</h2>
+          <div class="plan-actions">
+            <button class="icon-btn" type="button" onclick="switchTab('budget')">預算與分攤</button>
+            <button class="add-btn" type="button" id="planAdd">＋ 新增規劃</button>
+          </div>
+        </div>
+        <div class="plan-filters">
+          <label for="planKind">類別</label><select id="planKind"></select>
+          <label for="planScope">顯示</label>
+          <select id="planScope"><option value="all">全部事項</option><option value="mine">我負責的</option><option value="pending">待我確認</option></select>
+        </div>
+        <p class="plan-status" id="planMessage" role="status"></p>
+        <div class="plan-grid" id="planList"></div>
+      </div>
+    </section>
+    <section class="view-pane" id="view-map">
       <div id="map"></div>
       <div class="map-layers">
         <button class="active" onclick="setBaseLayer('dark', this)">暗黑圖</button>
@@ -287,15 +344,15 @@
 
         <div class="summary-grid">
           <div class="stat-card">
-            <div class="stat-label">全團總支出 (TWD)</div>
+            <div class="stat-label">已記實支 (TWD)</div>
             <div class="stat-val" id="statTotalTwd">NT$ 0</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">平均每人分攤 (÷4)</div>
+            <div class="stat-label">全團預估 (TWD)</div>
             <div class="stat-val" id="statPerPerson">NT$ 0</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">行前預算 / 現地支出</div>
+            <div class="stat-label">預估減實支</div>
             <div class="stat-val" id="statSplitRatio" style="font-size:13px;">—</div>
           </div>
         </div>
@@ -310,6 +367,7 @@
           <div style="font-size:13px; font-weight:700; color:var(--gold); margin-bottom:8px;">📋 支出明細（支援 TWD / USD / EGP 切換）</div>
           <div id="expenseList"></div>
         </div>
+        <div class="card"><h3>四人分攤與墊付</h3><div id="splitSummary"></div></div>
       </div>
     </section>
 
@@ -398,7 +456,8 @@
 
   <!-- Bottom Tab Navigation -->
   <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="map" onclick="switchTab('map')"><span class="ico">🗺️</span><span>路線動畫</span></button>
+    <button class="nav-btn active" data-tab="plan" onclick="switchTab('plan')"><span class="ico">🧭</span><span>規劃台</span></button>
+    <button class="nav-btn" data-tab="map" onclick="switchTab('map')"><span class="ico">🗺️</span><span>路線動畫</span></button>
     <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')"><span class="ico">📅</span><span>每日日程</span></button>
     <button class="nav-btn" data-tab="budget" onclick="switchTab('budget')"><span class="ico">💰</span><span>預算記帳</span></button>
     <button class="nav-btn" data-tab="checklist" onclick="switchTab('checklist')"><span class="ico">🎒</span><span>行前清單</span></button>
@@ -411,6 +470,7 @@
     <div class="modal-box" id="modalContent"></div>
   </dialog>
 
+<script src="planner.js"></script>
 <script>
   // ========================
   // 1. STATE & DEFAULT DATA
@@ -847,24 +907,47 @@
 
   function renderBudget() {
     const rates = { TWD: 1, ...getRates() };
-    let total = 0, pre = 0, trip = 0;
+    const names = planState().names;
+    const balances = Object.fromEntries(travelerIds.map(id => [id, { share: 0, paid: 0 }]));
+    let budget = 0, spent = 0, common = 0;
     document.getElementById('expenseList').replaceChildren(...appData.Expenses.map(e => {
       const amount = Number(e.amount);
       const currency = e.currency.toUpperCase();
-      const twd = Math.round(amount * rates[currency]);
-      total += twd;
-      if (e.phase === '現地支出') trip += twd; else pre += twd;
+      const isActual = e.phase !== '行前預算' && !/^E0[89]$/.test(e.id);
+      const twd = Math.round(amount * (isActual && e.rate_to_twd > 0 ? e.rate_to_twd : rates[currency]));
+      const people = expensePeople(e.split_among);
+      const payer = names[e.payer] || e.payer;
+      if (isActual) {
+        spent += twd;
+        people.forEach((id, index) => {
+          balances[id].share += Math.floor(twd / people.length) + (index < twd % people.length ? 1 : 0);
+        });
+        if (balances[e.payer] && travelerIds.includes(e.payer)) balances[e.payer].paid += twd;
+        if (e.payer === '公費') common += twd;
+      } else {
+        budget += twd;
+      }
       const row = node('div', 'exp-row');
       const details = node('div');
-      details.append(node('div', 'exp-title', `[${e.category}] ${e.item}`), node('div', 'exp-meta', `${e.phase} ｜ 付款：${e.payer} ｜ 分攤：${e.split_among} ${e.note || ''}`));
+      details.append(node('div', 'exp-title', `[${e.category}] ${e.item}`),
+        node('div', 'exp-meta', `${isActual ? '實際支出' : '預估'} · 付款 ${payer} · 分攤 ${people.map(id => names[id]).join('、') || e.split_among} ${e.note || ''}`));
       const cost = node('div', 'exp-amt');
       cost.append(node('div', 'exp-twd', 'NT$ ' + twd.toLocaleString()), node('div', 'exp-orig', `${amount.toLocaleString()} ${currency}`));
       row.append(details, cost);
       return row;
     }));
-    document.getElementById('statTotalTwd').textContent = 'NT$ ' + total.toLocaleString();
-    document.getElementById('statPerPerson').textContent = 'NT$ ' + Math.round(total / 4).toLocaleString();
-    document.getElementById('statSplitRatio').textContent = `NT$ ${pre.toLocaleString()} / NT$ ${trip.toLocaleString()}`;
+    const money = value => 'NT$ ' + value.toLocaleString();
+    document.getElementById('statTotalTwd').textContent = money(spent);
+    document.getElementById('statPerPerson').textContent = money(budget);
+    document.getElementById('statSplitRatio').textContent = money(budget - spent);
+    document.getElementById('splitSummary').replaceChildren(...travelerIds.map(id => {
+      const { share, paid } = balances[id];
+      const row = node('div', 'exp-row');
+      const net = paid - share;
+      row.append(node('strong', 'exp-title', names[id]),
+        node('span', 'exp-meta', `分攤 ${money(share)} · 墊付 ${money(paid)} · ${net >= 0 ? '應收 ' : '應補 '}${money(Math.abs(net))}`));
+      return row;
+    }), node('p', 'plan-meta', '已由公費支付 ' + money(common) + '。應收與應補以實支及個人墊付計算。'));
   }
 
   function renderChecklist() {
@@ -879,7 +962,7 @@
       return row;
     };
     document.getElementById('noticeList').replaceChildren(...appData.Checklist.filter(c => c.section === '行前通知').map(renderRow));
-    document.getElementById('packingList').replaceChildren(...appData.Checklist.filter(c => c.section !== '行前通知').map(renderRow));
+    document.getElementById('packingList').replaceChildren(...appData.Checklist.filter(c => c.section !== '行前通知' && c.section !== PLAN_SECTION).map(renderRow));
   }
 
   async function toggleCheckItem(id, checked) {
@@ -996,12 +1079,13 @@
     } else if (type === 'expense') {
       box.innerHTML = `
         <h3>➕ 記一筆支出（自動換算台幣加總）</h3>
-        <div class="form-group"><label>階段</label><select id="e_phase"><option>現地支出</option><option>行前預算</option></select></div>
+        <div class="form-group"><label>階段</label><select id="e_phase"><option>實際支出</option><option>行前預算</option></select></div>
         <div class="form-group"><label>類別</label><select id="e_cat"><option>餐飲</option><option>門票</option><option>交通</option><option>小費</option><option>購物</option><option>住宿遊輪</option><option>機票</option><option>體驗</option></select></div>
         <div class="form-group"><label>項目名稱</label><input type="text" id="e_item" placeholder="例如：卡納克神廟門票 4張" /></div>
         <div class="form-group"><label>幣別（記帳可自由切換）</label><select id="e_cur"><option value="EGP">🇪🇬 埃鎊 (EGP)</option><option value="USD">🇺🇸 美金 (USD)</option><option value="TWD">🇹🇼 台幣 (TWD)</option></select></div>
-        <div class="form-group"><label>原幣金額</label><input type="number" id="e_amt" placeholder="例如：2400" /></div>
-        <div class="form-group"><label>先墊付人</label><input type="text" id="e_payer" value="公費" /></div>
+        <div class="form-group"><label>原幣金額</label><input type="number" id="e_amt" min="0.01" max="100000000" step="0.01" placeholder="例如：2400" /></div>
+        <div class="form-group"><label>付款或墊付人</label><select id="e_payer"></select></div>
+        <fieldset id="splitPeople"><legend>一起分攤的旅伴</legend></fieldset>
         <div class="form-group"><label>備註</label><input type="text" id="e_note" placeholder="選填" /></div>
         <div class="modal-actions">
           <button class="icon-btn" onclick="closeModal()">取消</button>
@@ -1036,16 +1120,18 @@
         </div>
       `;
     }
+    if (type === 'expense') updateExpensePeople();
+    if (type === 'schedule' && traveler) document.getElementById('f_by').value = planState().names[traveler];
     showModal();
   }
 
   function showModal() {
     const dialog = document.getElementById('modalBackdrop');
     const heading = document.querySelector('#modalContent h3');
-    if (heading) { heading.id = 'modalTitle'; dialog.setAttribute('aria-labelledby', heading.id); }
+    if (heading) { heading.id ||= 'modalTitle'; dialog.setAttribute('aria-labelledby', heading.id); }
     document.querySelectorAll('#modalContent label').forEach(label => {
       const input = label.parentElement.querySelector('input, select, textarea');
-      if (input) label.htmlFor = input.id;
+      if (!label.htmlFor && input?.id && !label.contains(input)) label.htmlFor = input.id;
     });
     document.querySelector('#modalContent input, #modalContent select, #modalContent textarea')?.setAttribute('autofocus', '');
     dialog.showModal();
@@ -1089,10 +1175,11 @@
         rate_to_twd: rate,
         twd_total: Math.round(amt * rate),
         payer: document.getElementById('e_payer').value.trim() || '公費',
-        split_among: '全員4人',
+        split_among: [...document.querySelectorAll('#splitPeople input:checked')].map(input => input.value).join('|'),
         note: document.getElementById('e_note').value.trim()
       };
-      if (!rec.item || !Number.isFinite(amt) || amt <= 0) return alert("請填寫項目與金額");
+      if (!rec.item || !document.getElementById('e_amt').checkValidity() || amt <= 0) return alert("請填寫項目與有效金額");
+      if (!rec.split_among) return alert('請至少選擇一位分攤旅伴');
       appData.Expenses.push(rec);
       renderBudget();
       closeModal();
@@ -1139,6 +1226,7 @@
     renderBudget();
     renderChecklist();
     renderContacts();
+    renderPlanner();
   }
 
   // Associate static labels with their inputs as well.
@@ -1150,6 +1238,7 @@
   document.querySelector('[onclick="prevDay()"]').setAttribute('aria-label', '前一天');
   document.querySelector('[onclick="nextDay()"]').setAttribute('aria-label', '下一天');
   // Boot
+  initPlanner();
   updateGasBadge();
   renderAll();
   if (GAS_URL) syncFromCloud(true);

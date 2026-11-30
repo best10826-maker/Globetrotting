@@ -1,0 +1,270 @@
+const PLAN_SECTION = '四人規劃台 v1';
+const planKinds = ['行前準備', '飯店住宿', '交通接駁', '行程體驗'];
+const planStates = ['待比較', '待預訂', '已預訂', '已完成'];
+const travelerIds = ['1', '2', '3', '4'];
+const planDefaults = [
+  ['prep', '行前準備', '確認旅遊日期與出入境文件', '1', '', '四人先確認可出發日期，再核對各自證件。'],
+  ['cairo', '飯店住宿', '開羅住宿與兩間雙人房', '2', '1', '比較地點、取消條款與含稅總價。'],
+  ['luxor', '飯店住宿', '盧克索住宿與接駁', '2', '7', '確認下船後的入住與隔天清晨接駁。'],
+  ['train', '交通接駁', '開羅至亞斯文夜臥火車', '3', '3', '確認車站、班次與兩間雙人包廂。'],
+  ['cruise', '交通接駁', '尼羅河遊輪與上下船地點', '3', '5', '對齊靠岸日程、碼頭與住宿晚數。'],
+  ['flight', '交通接駁', '盧克索飛開羅與行李額度', '3', '9', '確認四人票價、托運與機場接送。'],
+  ['giza', '行程體驗', '金字塔、大埃及博物館與包車', '4', '2', '確認入場時段與停留時間。'],
+  ['balloon', '行程體驗', '盧克索熱氣球與備案', '4', '8', '確認集合時間與天候取消條款。']
+];
+const planElement = id => document.getElementById(id);
+let traveler = '';
+let plannerMessage = '';
+
+function planState() {
+  const dailyPlans = appData.Days.map(d => ['day-' + d.day, '行程體驗', '確認 Day ' + d.day + ' 日程', '4', String(d.day), d.title]);
+  const items = new Map([...planDefaults, ...dailyPlans].map(([id, kind, title, owner, day, details]) => [
+    id, { id, kind, title, owner, day, details, status: '待比較', revision: 'base' }
+  ]));
+  const names = Object.fromEntries(travelerIds.map(id => [id, '旅伴 ' + id]));
+  const votes = new Map();
+  // The sheet appends a row per edit. Separate vote rows let different travelers confirm independently.
+  for (const row of appData.Checklist) {
+    if (row.section !== PLAN_SECTION) continue;
+    let entry;
+    try { entry = JSON.parse(row.note); } catch { continue; }
+    if (!entry || !travelerIds.includes(row.owner)) continue;
+    if (entry.type === 'name' && typeof entry.name === 'string' && entry.name.trim()) {
+      names[row.owner] = entry.name.trim().slice(0, 24);
+    } else if (entry.type === 'item' && typeof entry.id === 'string' && typeof entry.title === 'string'
+      && planKinds.includes(entry.kind) && planStates.includes(entry.status)) {
+      items.set(entry.id, { ...entry, revision: row.id, editor: row.owner, updatedAt: entry.at });
+    } else if (entry.type === 'vote' && typeof entry.revision === 'string') {
+      votes.set(JSON.stringify([entry.id, entry.revision, row.owner]), entry.approved === true);
+    }
+  }
+  const revisionFor = item => item.id.startsWith('day-')
+    ? JSON.stringify([item.revision, appData.Schedule.filter(s => String(s.day) === item.day)
+      .map(s => [s.id, s.time, s.spot, s.note]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))])
+    : item.revision;
+  return { items: [...items.values()], names, revisionFor,
+    approved: (item, id) => votes.get(JSON.stringify([item.id, revisionFor(item), id])) === true };
+}
+
+function setOptions(select, values, chosen) {
+  select.replaceChildren(...values.map(([value, title]) => new Option(title, value)));
+  select.value = chosen;
+}
+
+function planButton(title, action, style = 'icon-btn') {
+  const button = node('button', style, title);
+  button.type = 'button';
+  button.addEventListener('click', action);
+  return button;
+}
+
+function renderPlanner() {
+  const { items, names, approved, revisionFor } = planState();
+  setOptions(planElement('planMember'), [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
+  const summary = [
+    ['四人已確認', items.filter(item => travelerIds.every(id => approved(item, id))).length + ' / ' + items.length],
+    ['待我確認', traveler ? items.filter(item => !approved(item, traveler)).length + ' 項' : '請選擇身分']
+  ];
+  planElement('planSummary').replaceChildren(...summary.map(([label, value]) => {
+    const card = node('div', 'card plan-meta', label);
+    card.append(node('strong', '', value));
+    return card;
+  }));
+  const kind = planElement('planKind').value;
+  const scope = planElement('planScope').value;
+  const visible = items.filter(item => (!kind || item.kind === kind) &&
+    (scope === 'all' || (traveler && (scope === 'mine' ? item.owner === traveler : !approved(item, traveler)))));
+  const list = planElement('planList');
+  list.replaceChildren(...visible.map(item => {
+    const card = node('article', 'card plan-card');
+    const dates = [item.startDate, item.endDate].filter(Boolean).join(' 至 ');
+    const details = [item.day && 'Day ' + item.day, dates, item.due && '期限 ' + item.due, item.amount && item.currency + ' ' + item.amount].filter(Boolean);
+    card.append(node('div', 'plan-kicker', item.kind + ' · ' + item.status),
+      node('h3', '', item.title), node('p', 'plan-meta', '負責人 ' + (names[item.owner] || '待認領') + (details.length ? ' · ' + details.join(' · ') : '')));
+    if (item.details) card.append(node('p', 'plan-copy', item.details));
+    if (item.editor) card.append(node('p', 'plan-meta', '最近編輯 ' + names[item.editor]));
+    const votes = node('div', 'plan-votes');
+    for (const id of travelerIds) votes.append(node('span', approved(item, id) ? 'approved' : '', names[id] + (approved(item, id) ? ' ✓ 已確認' : ' · 待確認')));
+    const actions = node('div', 'plan-actions');
+    actions.append(planButton('編輯', () => editPlan(item)));
+    const linkUrl = safePlanLink(item.link);
+    if (linkUrl) {
+      const link = node('a', 'mini-btn', '查看方案');
+      link.href = linkUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      actions.append(link);
+    }
+    if (traveler) {
+      const myVote = approved(item, traveler);
+      actions.append(planButton(myVote ? '撤回我的確認' : '確認這個版本',
+        () => savePlanEvent({ type: 'vote', id: item.id, revision: revisionFor(item), approved: !myVote })));
+    }
+    if (item.day && appData.Days.some(day => String(day.day) === item.day)) {
+      actions.append(planButton('看當日行程', () => { selectSchedDay(item.day); switchTab('schedule'); }));
+    }
+    card.append(votes, actions);
+    return card;
+  }));
+  if (!visible.length) list.append(node('p', 'plan-copy', traveler || scope === 'all' ? '這個篩選目前沒有事項。' : '請先選擇你的旅伴身分。'));
+  planElement('planMessage').textContent = plannerMessage;
+}
+
+function requireTraveler() {
+  if (traveler) return true;
+  plannerMessage = '請先選擇你的旅伴身分。';
+  renderPlanner();
+  planElement('planMember').focus();
+  return false;
+}
+
+let planWriting = false;
+async function savePlanEvent(event) {
+  if (!requireTraveler() || planWriting) return;
+  planWriting = true;
+  plannerMessage = '正在同步變更…';
+  const record = {
+    id: 'P' + crypto.randomUUID(), section: PLAN_SECTION, category: '規劃' + event.type,
+    item: '四人規劃紀錄', owner: traveler, checked: false,
+    note: JSON.stringify({ ...event, at: new Date().toISOString() })
+  };
+  appData.Checklist.push(record);
+  renderPlanner();
+  try {
+    await pushToGas({ action: 'append', tab: 'Checklist', record });
+    const saved = !pendingWrites.some(entry => entry.payload.record?.id === record.id);
+    plannerMessage = saved ? '已同步，旅伴重新整理即可看到。' : '已保留在本機，等待雲端確認。';
+  } finally {
+    planWriting = false;
+    renderPlanner();
+    renderBudget();
+  }
+}
+
+function safePlanLink(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+  } catch { /* An incomplete or invalid URL is not a link. */ }
+  return '';
+}
+
+function editPlan(item) {
+  if (!requireTraveler()) return;
+  const original = item?.revision;
+  const box = planElement('modalContent');
+  box.innerHTML = `
+    <h3 id="plannerEditTitle">編輯規劃</h3>
+    <form method="post" aria-labelledby="plannerEditTitle">
+      <div class="form-group"><label for="p_title">事項名稱（必填）</label><input id="p_title" name="title" required maxlength="100"></div>
+      <div class="plan-form-grid">
+        <div class="form-group"><label for="p_kind">類別</label><select id="p_kind" name="kind"></select></div>
+        <div class="form-group"><label for="p_owner">負責人</label><select id="p_owner" name="owner"></select></div>
+        <div class="form-group"><label for="p_status">進度</label><select id="p_status" name="status"></select></div>
+        <div class="form-group"><label for="p_day">行程日</label><select id="p_day" name="day"></select></div>
+        <div class="form-group"><label for="p_start">日期或入住日</label><input id="p_start" name="startDate" type="date"></div>
+        <div class="form-group"><label for="p_end">退房或結束日</label><input id="p_end" name="endDate" type="date"></div>
+        <div class="form-group"><label for="p_due">確認或取消期限</label><input id="p_due" name="due" type="date"></div>
+        <div class="form-group"><label for="p_currency">報價幣別</label><select id="p_currency" name="currency"><option>TWD</option><option>USD</option><option>EGP</option></select></div>
+      </div>
+      <div class="form-group"><label for="p_amount">四人總報價</label><input id="p_amount" name="amount" type="number" min="0" max="100000000" step="0.01"></div>
+      <div class="form-group"><label for="p_link">公開方案連結（HTTPS）</label><input id="p_link" name="link" type="url" maxlength="500"></div>
+      <div class="form-group"><label for="p_details">地點、班次、候選方案與取消條款</label><textarea id="p_details" name="details" rows="3" maxlength="1200"></textarea></div>
+      <p class="plan-meta">編輯後，四位旅伴需重新確認這個版本。</p>
+      <p class="plan-status" role="status"></p>
+      <div class="modal-actions"><button type="button" class="icon-btn">取消</button><button class="add-btn" type="submit">儲存規劃</button></div>
+    </form>`;
+  const form = box.querySelector('form');
+  const names = planState().names;
+  setOptions(form.elements.kind, planKinds.map(value => [value, value]), item?.kind || planKinds[0]);
+  setOptions(form.elements.status, planStates.map(value => [value, value]), item?.status || planStates[0]);
+  setOptions(form.elements.owner, [['', '待認領'], ...travelerIds.map(id => [id, names[id]])], item?.owner ?? traveler);
+  setOptions(form.elements.day, [['', '未指定'], ...appData.Days.map(d => [String(d.day), 'Day ' + d.day])], item?.day || '');
+  for (const name of ['title', 'due', 'amount', 'details', 'currency', 'startDate', 'endDate', 'link']) {
+    if (item?.[name] != null) form.elements[name].value = item[name];
+  }
+  form.querySelector('button[type=button]').addEventListener('click', closeModal);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (planWriting) return;
+    const values = Object.fromEntries(new FormData(form));
+    values.title = values.title.trim();
+    const status = form.querySelector('[role=status]');
+    if (!values.title) { status.textContent = '請輸入事項名稱。'; return; }
+    if (values.link && !safePlanLink(values.link)) { status.textContent = '請填寫有效的 HTTPS 方案網址。'; return; }
+    if (values.startDate && values.endDate && values.endDate < values.startDate) {
+      status.textContent = '結束日期不可早於開始日期。'; return;
+    }
+    if (item && planState().items.find(plan => plan.id === item.id)?.revision !== original) {
+      status.textContent = '旅伴已更新此事項。請關閉後查看最新版再編輯。';
+      return;
+    }
+    closeModal();
+    await savePlanEvent({ ...values, type: 'item', id: item?.id || crypto.randomUUID() });
+  });
+  showModal();
+}
+
+function renameTraveler() {
+  if (!requireTraveler()) return;
+  const box = planElement('modalContent');
+  box.innerHTML = `<h3 id="plannerNameTitle">設定旅伴暱稱</h3>
+    <form method="post" aria-labelledby="plannerNameTitle">
+      <div class="form-group"><label for="p_name">暱稱（必填）</label><input id="p_name" name="nickname" required maxlength="24"></div>
+      <div class="modal-actions"><button type="button" class="icon-btn">取消</button><button type="submit" class="add-btn">儲存暱稱</button></div>
+    </form>`;
+  const form = box.querySelector('form');
+  form.elements.nickname.value = planState().names[traveler];
+  form.querySelector('button[type=button]').addEventListener('click', closeModal);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = form.elements.nickname.value.trim();
+    if (!name || planWriting) return;
+    closeModal();
+    void savePlanEvent({ type: 'name', name });
+  });
+  showModal();
+}
+
+function initPlanner() {
+  const saved = readStorage('egypt_traveler');
+  if (travelerIds.includes(saved)) traveler = saved;
+  const member = planElement('planMember');
+  member.addEventListener('change', () => {
+    traveler = member.value;
+    writeStorage('egypt_traveler', traveler);
+    plannerMessage = '';
+    renderPlanner();
+  });
+  setOptions(planElement('planKind'), [['', '全部類別'], ...planKinds.map(kind => [kind, kind])], '');
+  for (const id of ['planKind', 'planScope']) planElement(id).addEventListener('change', renderPlanner);
+  planElement('planAdd').addEventListener('click', () => editPlan());
+  planElement('planRename').addEventListener('click', renameTraveler);
+  window.addEventListener('focus', () => {
+    if (!planWriting && !planElement('modalBackdrop').open) void syncFromCloud(true);
+  });
+  setInterval(() => {
+    if (!document.hidden && !planWriting && planElement('view-plan').classList.contains('active')) void syncFromCloud(true);
+  }, 45000);
+}
+
+function expensePeople(value) {
+  if (value === '全員4人') return travelerIds;
+  return [...new Set(String(value).split('|').filter(id => travelerIds.includes(id)))];
+}
+
+function updateExpensePeople() {
+  const names = planState().names;
+  setOptions(planElement('e_payer'), [['公費', '公費'], ...travelerIds.map(id => [id, names[id]])], traveler || '公費');
+  const group = planElement('splitPeople');
+  for (const id of travelerIds) {
+    const label = node('label', '', names[id]);
+    const box = node('input');
+    box.type = 'checkbox';
+    box.value = id;
+    box.checked = true;
+    label.prepend(box);
+    group.append(label);
+  }
+}
