@@ -50,8 +50,8 @@
     /* Map View Specifics */
     #map { width: 100%; height: 100%; background: #161d2e; }
     /* Filter only street tiles; route overlays, labels and satellite imagery retain their colors. */
-    #map[data-basemap="dark"] .street-map-pane { filter: invert(1) hue-rotate(180deg) saturate(0.6) brightness(0.85); }
-    #map[data-basemap="vector"] .street-map-pane { filter: sepia(0.65) saturate(0.7); }
+    #map[data-basemap="dark"] .street-map-pane .leaflet-tile { filter: invert(1) hue-rotate(180deg) saturate(0.6) brightness(0.85); }
+    #map[data-basemap="vector"] .street-map-pane .leaflet-tile { filter: sepia(0.65) saturate(0.7); }
     #map .leaflet-bottom { bottom: 64px; }
     .map-layers {
       position: absolute; top: 12px; right: 12px; z-index: 900;
