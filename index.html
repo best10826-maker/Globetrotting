@@ -359,63 +359,41 @@
 
     <!-- 3. 預算與多幣別記帳 -->
     <section class="view-pane" id="view-budget">
-      <div class="container">
-        <div class="section-header">
+      <div class="container budget-shell">
+        <div class="section-header budget-header">
           <h2>預算與記帳</h2>
-          <button class="add-btn" onclick="openModal('expense')">記一筆支出</button>
+          <div class="budget-identity"><label for="budgetMember">我的身分</label><select id="budgetMember"></select></div>
         </div>
-
-        <div class="summary-grid">
-          <div class="stat-card">
-            <div class="stat-label">已記實支 (TWD)</div>
-            <div class="stat-val" id="statTotalTwd">NT$ 0</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">全團預估 (TWD)</div>
-            <div class="stat-val" id="statPerPerson">NT$ 0</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">預估減實支</div>
-            <div class="stat-val" id="statSplitRatio" style="font-size:13px;">—</div>
-          </div>
+        <div class="budget-views" aria-label="預算與記帳視圖">
+          <button type="button" data-budget-view="estimates" aria-pressed="true">負責項目</button>
+          <button type="button" data-budget-view="personal" aria-pressed="false">我的花費</button>
         </div>
-
-        <details class="card budget-inbox" id="expenseInbox">
-          <summary>旅伴新支出 <span id="expenseUnread"></span></summary>
-          <p class="plan-copy">開啟 App 或回到前景時同步。新紀錄會留在這裡，直到標為已讀。</p>
-          <div id="expenseUpdates"></div>
-          <button class="icon-btn" type="button" id="expenseRead">標為已讀</button>
-        </details>
-
-        <div class="budget-views" aria-label="記帳視圖">
-          <button class="icon-btn" type="button" data-budget-view="all" aria-pressed="true">全團</button>
-          <button class="icon-btn" type="button" data-budget-view="day" aria-pressed="false">每日</button>
-          <button class="icon-btn" type="button" data-budget-view="person" aria-pressed="false">個人</button>
-        </div>
-        <div id="budgetFilter" class="plan-filters" hidden>
-          <label for="budgetDayGrouping" id="budgetDayGroupingLabel">按</label>
-          <select id="budgetDayGrouping"><option value="date">日期</option><option value="day">行程日</option></select>
-          <label for="budgetSelection" id="budgetSelectionLabel">篩選</label>
-          <select id="budgetSelection"></select>
-        </div>
-
-        <details class="card">
-          <summary>換算匯率</summary>
-          <div class="rate-bar">
-          <span>1 USD = <input type="number" step="0.1" id="rateUsd" value="32.5" min="0.0001" onchange="renderBudget()" /> TWD</span>
-          <span>1 EGP = <input type="number" step="0.01" id="rateEgp" value="0.65" min="0.0001" onchange="renderBudget()" /> TWD</span>
+        <div id="budgetSurface" aria-labelledby="expenseListTitle">
+          <div class="budget-overview">
+            <div><h3 id="expenseListTitle"></h3><p class="budget-total" id="budgetTotal"></p></div>
+            <button class="add-btn" id="budgetAdd" type="button">新增預算</button>
           </div>
-        </details>
-
-        <div class="card" id="budgetBreakdown" hidden></div>
-        <div class="card">
-          <div class="section-header">
-            <h3 id="expenseListTitle">實支明細</h3>
-            <label id="budgetLedgerToggle">顯示 <select id="budgetLedger"><option value="actual">實際支出</option><option value="estimate">預估項目</option></select></label>
-          </div>
+          <label class="budget-scope" id="budgetScopeLabel"><input type="checkbox" id="budgetShowAll"> 顯示全團預算</label>
           <div id="expenseList"></div>
         </div>
-        <details class="card"><summary>四人分攤與墊付</summary><div id="splitSummary"></div></details>
+        <div class="budget-secondary">
+          <details id="expenseInbox">
+            <summary>旅伴更新 <span id="expenseUnread"></span></summary>
+            <div id="expenseUpdates"></div>
+            <button class="icon-btn" type="button" id="expenseRead">標為已讀</button>
+          </details>
+          <details id="budgetShared" hidden>
+            <summary>共同分攤</summary>
+            <div id="splitSummary"></div>
+          </details>
+          <details>
+            <summary>換算匯率</summary>
+            <div class="rate-bar">
+              <span>1 USD = <input type="number" step="0.1" id="rateUsd" value="32.5" min="0.0001" onchange="renderBudget()" /> TWD</span>
+              <span>1 EGP = <input type="number" step="0.01" id="rateEgp" value="0.65" min="0.0001" onchange="renderBudget()" /> TWD</span>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
 
@@ -1108,27 +1086,6 @@
           <button class="add-btn" onclick="submitForm('schedule')">送出並同步</button>
         </div>
       `;
-    } else if (type === 'expense') {
-      box.innerHTML = `
-        <h3>記一筆支出（自動換算台幣加總）</h3>
-        <div class="form-group"><label>階段</label><select id="e_phase"><option>實際支出</option><option>行前預算</option></select></div>
-        <div class="form-group"><label>類別</label><select id="e_cat"><option>餐飲</option><option>門票</option><option>交通</option><option>小費</option><option>購物</option><option>住宿遊輪</option><option>機票</option><option>體驗</option></select></div>
-        <div class="form-group"><label>項目名稱</label><input type="text" id="e_item" placeholder="例如：卡納克神廟門票 4張" /></div>
-        <div class="form-group"><label>幣別（記帳可自由切換）</label><select id="e_cur"><option value="EGP">埃鎊 (EGP)</option><option value="USD">美金 (USD)</option><option value="TWD">台幣 (TWD)</option></select></div>
-        <div class="form-group"><label>原幣金額</label><input type="number" id="e_amt" min="0.01" max="100000000" step="0.01" placeholder="例如：2400" /></div>
-        <div class="plan-form-grid">
-          <div class="form-group"><label>記帳人</label><select id="e_author" required></select></div>
-          <div class="form-group"><label>支出日期</label><input id="e_date" type="date" required /></div>
-          <div class="form-group"><label>行程日（選填）</label><select id="e_day"></select></div>
-        </div>
-        <div class="form-group"><label>付款或墊付人</label><select id="e_payer"></select></div>
-        <fieldset id="splitPeople"><legend>一起分攤的旅伴</legend></fieldset>
-        <div class="form-group"><label>備註</label><input type="text" id="e_note" placeholder="選填" /></div>
-        <div class="modal-actions">
-          <button class="icon-btn" onclick="closeModal()">取消</button>
-          <button class="add-btn" onclick="submitForm('expense')">送出記帳</button>
-        </div>
-      `;
     } else if (type === 'checklist') {
       box.innerHTML = `
         <h3>新增行前通知 / 應備清單</h3>
@@ -1156,13 +1113,6 @@
           <button class="add-btn" onclick="submitForm('contact')">新增憑證</button>
         </div>
       `;
-    }
-    if (type === 'expense') {
-      updateExpensePeople();
-      const names = planState().names;
-      setOptions(document.getElementById('e_author'), [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
-      setOptions(document.getElementById('e_day'), [['', '按日期分類'], ...appData.Days.map(day => [String(day.day), 'Day ' + day.day])], '');
-      document.getElementById('e_date').value = localExpenseDate();
     }
     if (type === 'schedule' && traveler) document.getElementById('f_by').value = planState().names[traveler];
     showModal();
@@ -1203,39 +1153,6 @@
       renderSchedule();
       closeModal();
       await pushToGas({ action: 'append', tab: 'Schedule', record: rec });
-    } else if (type === 'expense') {
-      const author = document.getElementById('e_author').value;
-      const date = document.getElementById('e_date').value;
-      const day = document.getElementById('e_day').value;
-      if (!travelerIds.includes(author) || !date) return alert('請選擇記帳人並填寫支出日期。');
-      const cur = document.getElementById('e_cur').value;
-      const amt = parseFloat(document.getElementById('e_amt').value) || 0;
-      const { USD: rateUsd, EGP: rateEgp } = getRates();
-      const rate = cur === 'USD' ? rateUsd : (cur === 'EGP' ? rateEgp : 1);
-      const rec = {
-        id: 'E' + crypto.randomUUID(),
-        phase: document.getElementById('e_phase').value,
-        category: document.getElementById('e_cat').value,
-        item: document.getElementById('e_item').value.trim(),
-        amount: amt,
-        currency: cur,
-        rate_to_twd: rate,
-        twd_total: Math.round(amt * rate),
-        payer: document.getElementById('e_payer').value.trim() || '公費',
-        split_among: [...document.querySelectorAll('#splitPeople input:checked')].map(input => input.value).join('|'),
-        note: EXPENSE_NOTE_PREFIX + JSON.stringify({
-          author, date, day, rate, createdAt: new Date().toISOString(),
-          note: document.getElementById('e_note').value.trim()
-        })
-      };
-      if (!rec.item || !document.getElementById('e_amt').checkValidity() || amt <= 0) return alert("請填寫項目與有效金額");
-      if (!rec.split_among) return alert('請至少選擇一位分攤旅伴');
-      traveler = author;
-      writeStorage('egypt_traveler', traveler);
-      appData.Expenses.push(rec);
-      renderBudget();
-      closeModal();
-      await pushToGas({ action: 'append', tab: 'Expenses', record: rec });
     } else if (type === 'checklist') {
       const rec = {
         id: 'C' + crypto.randomUUID(),

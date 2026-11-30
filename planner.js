@@ -252,6 +252,7 @@ function initPlanner() {
     writeStorage('egypt_traveler', traveler);
     plannerMessage = '';
     renderPlanner();
+    renderBudget();
   });
   setOptions(planElement('planKind'), [['', '全部類別'], ...planKinds.map(kind => [kind, kind])], '');
   for (const id of ['planKind', 'planScope']) planElement(id).addEventListener('change', () => {
@@ -269,19 +270,4 @@ function initPlanner() {
 function expensePeople(value) {
   if (value === '全員4人') return travelerIds;
   return [...new Set(String(value).split('|').filter(id => travelerIds.includes(id)))];
-}
-
-function updateExpensePeople() {
-  const names = planState().names;
-  setOptions(planElement('e_payer'), [['公費', '公費'], ...travelerIds.map(id => [id, names[id]])], traveler || '公費');
-  const group = planElement('splitPeople');
-  for (const id of travelerIds) {
-    const label = node('label', '', names[id]);
-    const box = node('input');
-    box.type = 'checkbox';
-    box.value = id;
-    box.checked = true;
-    label.prepend(box);
-    group.append(label);
-  }
 }

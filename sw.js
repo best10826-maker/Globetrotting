@@ -1,4 +1,4 @@
-const CACHE = 'egypt-trip-shell-v1';
+const CACHE = 'egypt-trip-shell-v2';
 const files = ['index.html', 'quiet.css', 'planner.js', 'expenses.js', 'pwa.js', 'manifest.webmanifest',
   'icons/trip-192.png', 'icons/trip-512.png'];
 const shell = files.map(file => new URL(file, self.registration.scope).href);

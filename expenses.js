@@ -1,6 +1,5 @@
 const EXPENSE_NOTE_PREFIX = '旅誌記帳 v1 ';
-let expenseView = 'all';
-const expenseFilters = { day: 'all', person: '', grouping: 'date' };
+let expenseView = 'estimates';
 let remoteExpenses = [];
 let inboxUrl = '';
 
@@ -25,15 +24,12 @@ function actualExpense(expense) {
 
 function twdMoney(value) { return 'NT$ ' + value.toLocaleString('zh-TW'); }
 
-function expenseDateKey(details, grouping) {
-  if (grouping === 'day') return /^(?:[1-9]|10)$/.test(details.day) ? 'day-' + details.day : 'no-day';
+function expenseDateKey(details) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(details.date)) return details.date;
   return 'undated';
 }
 
 function expenseDateLabel(key) {
-  if (key.startsWith('day-')) return 'Day ' + key.slice(4);
-  if (key === 'no-day') return '未指定行程日';
   return key === 'undated' ? '未標日期' : key;
 }
 
@@ -72,124 +68,212 @@ function renderExpenseInbox(names) {
   };
 }
 
+function budgetRow(row, label) {
+  const { expense, details, twd, pending } = row;
+  const element = node('div', 'ledger-row');
+  const main = node('div');
+  main.append(node('div', 'exp-title', expense.item));
+  const meta = [label, pending && '待同步'].filter(Boolean).join(' · ');
+  if (meta) main.append(node('div', 'exp-meta', meta));
+  if (details.note) {
+    const note = node('details', 'ledger-note');
+    note.append(node('summary', '', '備註'), node('p', 'exp-meta', details.note));
+    main.append(note);
+  }
+  const amount = node('div', 'ledger-amount', expense.currency === 'TWD' ? twdMoney(twd)
+    : expense.currency + ' ' + expense.amount.toLocaleString('zh-TW'));
+  if (expense.currency !== 'TWD') amount.append(node('div', 'exp-meta', '約 ' + twdMoney(twd)));
+  element.append(main, amount);
+  return element;
+}
+
 function renderBudget() {
   const rates = { TWD: 1, ...getRates() };
   const { names } = planState();
-  const balances = Object.fromEntries(travelerIds.map(id => [id, { share: 0, paid: 0 }]));
+  const byId = id => document.getElementById(id);
+  const personal = expenseView === 'personal';
+  const showAll = byId('budgetShowAll').checked || !traveler;
+  const member = byId('budgetMember');
+  const options = [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])];
+  const signature = JSON.stringify(options);
+  if (member.dataset.options !== signature) {
+    setOptions(member, options, traveler);
+    member.dataset.options = signature;
+  } else member.value = traveler;
+
+  byId('budgetAdd').textContent = personal ? '記一筆' : '新增預算';
+  byId('budgetScopeLabel').hidden = personal || !traveler;
+  byId('budgetShared').hidden = !personal || !traveler;
   const pendingIds = new Set(pendingWrites.filter(entry => entry.url === GAS_URL && entry.payload.tab === 'Expenses')
     .map(entry => entry.payload.record?.id));
-  let budget = 0, spent = 0, common = 0;
-  const daily = new Map(expenseFilters.grouping === 'day'
-    ? appData.Days.map(day => ['day-' + day.day, { total: 0, count: 0 }]) : []);
   const rows = appData.Expenses.map(expense => {
     const details = expenseDetails(expense);
     const actual = actualExpense(expense);
     const rate = Number(details.rate || expense.rate_to_twd);
     const twd = Math.round(expense.amount * (actual && rate > 0 ? rate : rates[expense.currency]));
-    const people = expensePeople(expense.split_among);
-    const shares = Object.fromEntries(people.map((id, index) => [
-      id, Math.floor(twd / people.length) + (index < twd % people.length ? 1 : 0)
-    ]));
-    const day = expenseDateKey(details, expenseFilters.grouping);
-    if (actual) {
-      spent += twd;
-      people.forEach(id => { balances[id].share += shares[id]; });
-      if (travelerIds.includes(expense.payer)) balances[expense.payer].paid += twd;
-      if (expense.payer === '公費') common += twd;
-      const tally = daily.get(day) || { total: 0, count: 0 };
-      daily.set(day, { total: tally.total + twd, count: tally.count + 1 });
-    } else budget += twd;
-    return { expense, details, actual, twd, people, shares, day };
+    const owner = details.owner || details.author;
+    return { expense, details, actual, twd, owner, pending: pendingIds.has(expense.id) };
   });
+  const list = byId('expenseList');
+  list.replaceChildren();
 
-  const select = document.getElementById('budgetSelection');
-  const filter = document.getElementById('budgetFilter');
-  const breakdown = document.getElementById('budgetBreakdown');
-  filter.hidden = breakdown.hidden = expenseView === 'all';
-  document.getElementById('budgetDayGrouping').hidden = expenseView !== 'day';
-  document.getElementById('budgetDayGroupingLabel').hidden = expenseView !== 'day';
-  document.getElementById('budgetLedgerToggle').hidden = expenseView !== 'all';
-  let visible = rows.filter(row => row.actual);
-  if (expenseView === 'all') {
-    const actual = document.getElementById('budgetLedger').value === 'actual';
-    visible = rows.filter(row => row.actual === actual);
-    document.getElementById('expenseListTitle').textContent = actual ? '實支明細' : '預估項目';
-  } else if (expenseView === 'day') {
-    document.getElementById('budgetSelectionLabel').textContent = '日期或行程日';
-    setOptions(select, [['all', '全部'], ...[...daily.keys()].map(key => [key, expenseDateLabel(key)])], expenseFilters.day);
-    if (expenseFilters.day !== 'all') visible = visible.filter(row => row.day === expenseFilters.day);
-    document.getElementById('expenseListTitle').textContent = '每日實支明細';
-    const entries = expenseFilters.day === 'all' ? [...daily.entries()] : [...daily].filter(([key]) => key === expenseFilters.day);
-    if (expenseFilters.grouping === 'date') entries.sort(([a], [b]) => a === 'undated' ? 1 : b === 'undated' ? -1 : b.localeCompare(a));
-    breakdown.replaceChildren(node('h3', '', '每日實支'), ...entries.map(([key, value]) => {
-      const row = node('div', 'exp-row');
-      const name = node('button', 'icon-btn', expenseDateLabel(key));
-      name.type = 'button';
-      name.onclick = () => { expenseFilters.day = key; renderBudget(); };
-      row.append(name, node('span', 'exp-meta', value.count + ' 筆'), node('strong', 'exp-twd', twdMoney(value.total)));
-      return row;
-    }));
+  if (personal) {
+    byId('expenseListTitle').textContent = '我已付款';
+    const paid = rows.filter(row => traveler && row.actual && row.expense.payer === traveler);
+    byId('budgetTotal').textContent = traveler ? twdMoney(paid.reduce((sum, row) => sum + row.twd, 0)) : '—';
+    const groups = new Map();
+    paid.sort((a, b) => String(b.details.date || '').localeCompare(String(a.details.date || '')) ||
+      String(b.details.createdAt || '').localeCompare(String(a.details.createdAt || '')));
+    for (const row of paid) {
+      const date = expenseDateKey(row.details);
+      if (!groups.has(date)) groups.set(date, []);
+      groups.get(date).push(row);
+    }
+    for (const [date, entries] of groups) {
+      const section = node('section', 'ledger-section');
+      const heading = node('div', 'ledger-date');
+      heading.append(node('h4', '', date === localExpenseDate() ? '今天' : expenseDateLabel(date)),
+        node('span', '', twdMoney(entries.reduce((sum, row) => sum + row.twd, 0))));
+      section.append(heading, ...entries.map(row => budgetRow(row, row.details.day ? 'Day ' + row.details.day : '')));
+      list.append(section);
+    }
+    if (!paid.length) list.append(node('p', 'ledger-empty', traveler ? '還沒有自己的支出。' : '選擇旅伴身分後，即可查看自己的花費。'));
+    renderSharedExpenses(rows.filter(row => row.actual), names);
   } else {
-    const id = expenseFilters.person || traveler || travelerIds[0];
-    document.getElementById('budgetSelectionLabel').textContent = '旅伴';
-    setOptions(select, travelerIds.map(value => [value, names[value]]), id);
-    visible = visible.filter(row => row.people.includes(id) || row.expense.payer === id);
-    const { share, paid } = balances[id];
-    breakdown.replaceChildren(node('h3', '', names[id] + '的實支'),
-      node('p', 'budget-person-total', '個人分攤 ' + twdMoney(share)),
-      node('p', 'plan-copy', '已墊付 ' + twdMoney(paid) + ' · ' + (paid >= share ? '應收 ' : '應補 ') + twdMoney(Math.abs(paid - share))));
-    document.getElementById('expenseListTitle').textContent = '與我相關的實支';
+    const estimates = rows.filter(row => !row.actual && (showAll || row.owner === traveler));
+    byId('expenseListTitle').textContent = showAll ? '全團預估' : '我負責的預算';
+    byId('budgetTotal').textContent = twdMoney(estimates.reduce((sum, row) => sum + row.twd, 0));
+    const section = node('div', 'ledger-section');
+    estimates.reverse().forEach(row => section.append(budgetRow(row, showAll ? names[row.owner] || '未指定負責人' : '')));
+    list.append(section);
+    if (!estimates.length) list.append(node('p', 'ledger-empty', '還沒有負責的預算項目。'));
   }
-  visible.sort((a, b) => String(b.details.date || '').localeCompare(String(a.details.date || '')) ||
-    String(b.details.createdAt || '').localeCompare(String(a.details.createdAt || '')));
-  const list = document.getElementById('expenseList');
-  list.replaceChildren(...visible.map(({ expense, details, twd, people, shares }) => {
-    const row = node('div', 'exp-row');
-    const label = [details.date, details.day && 'Day ' + details.day, '墊付 ' + (names[expense.payer] || expense.payer),
-      details.author && '記帳 ' + (names[details.author] || '旅伴'), pendingIds.has(expense.id) && '本機待同步'].filter(Boolean);
-    if (expenseView === 'person') label.push('個人分攤 ' + twdMoney(shares[select.value] || 0));
-    else if (people.length) label.push('分攤 ' + people.map(id => names[id]).join('、'));
-    const text = node('div');
-    text.append(node('div', 'exp-title', expense.item), node('div', 'exp-meta', label.join(' · ')));
-    if (details.note) text.append(node('p', 'exp-meta', details.note));
-    const cost = node('div', 'exp-amt');
-    cost.append(node('div', 'exp-twd', twdMoney(twd)), node('div', 'exp-orig', expense.amount.toLocaleString() + ' ' + expense.currency));
-    row.append(text, cost);
-    return row;
-  }));
-  if (!visible.length) list.append(node('p', 'plan-copy', '這個視圖目前沒有紀錄。'));
-  document.getElementById('statTotalTwd').textContent = twdMoney(spent);
-  document.getElementById('statPerPerson').textContent = twdMoney(budget);
-  document.getElementById('statSplitRatio').textContent = twdMoney(budget - spent);
-  document.getElementById('splitSummary').replaceChildren(...travelerIds.map(id => {
-    const { share, paid } = balances[id];
-    const row = node('div', 'exp-row');
-    const net = paid - share;
-    row.append(node('strong', 'exp-title', names[id]),
-      node('span', 'exp-meta', '分攤 ' + twdMoney(share) + ' · 墊付 ' + twdMoney(paid) + ' · ' + (net >= 0 ? '應收 ' : '應補 ') + twdMoney(Math.abs(net))));
-    return row;
-  }), node('p', 'plan-meta', '已由公費支付 ' + twdMoney(common) + '。'));
   renderExpenseInbox(names);
+}
+
+function renderSharedExpenses(rows, names) {
+  const summary = document.getElementById('splitSummary');
+  let owes = 0;
+  let paid = 0;
+  let share = 0;
+  const entries = [];
+  for (const row of rows) {
+    const people = expensePeople(row.expense.split_among);
+    if (!people.length || (people.length === 1 && people[0] === row.expense.payer)) continue;
+    const index = people.indexOf(traveler);
+    const myShare = index < 0 ? 0 : Math.floor(row.twd / people.length) + (index < row.twd % people.length ? 1 : 0);
+    if (index < 0 && row.expense.payer !== traveler) continue;
+    share += myShare;
+    if (row.expense.payer === traveler) paid += row.twd;
+    if (row.expense.payer !== '公費') owes += myShare;
+    entries.push(budgetRow(row, '我分攤 ' + twdMoney(myShare) + ' · 墊付 ' + (names[row.expense.payer] || row.expense.payer)));
+  }
+  const net = paid - owes;
+  summary.replaceChildren(node('p', 'plan-copy', '共同分攤 ' + twdMoney(share)
+    + ' · 已墊付 ' + twdMoney(paid) + ' · ' + (net >= 0 ? '應收 ' : '應補 ') + twdMoney(Math.abs(net))), ...entries);
+}
+
+function openBudgetEntry() {
+  const estimate = expenseView === 'estimates';
+  const title = estimate ? '新增預算' : '記一筆花費';
+  const box = document.getElementById('modalContent');
+  box.innerHTML = `<h3 id="budgetEntryTitle">${title}</h3>
+    <form method="post" aria-labelledby="budgetEntryTitle">
+      <div class="form-group"><label for="e_item">項目</label><input id="e_item" name="item" required maxlength="120"></div>
+      <div class="plan-form-grid">
+        <div class="form-group"><label for="e_amt">${estimate ? '預估金額' : '金額'}</label><input id="e_amt" name="amount" type="number" inputmode="decimal" min="0.01" max="100000000" step="0.01" required></div>
+        <div class="form-group"><label for="e_cur">幣別</label><select id="e_cur" name="currency"><option>TWD</option><option>EGP</option><option>USD</option></select></div>
+      </div>
+      ${estimate ? '<div class="form-group"><label for="e_member">負責人</label><select id="e_member" name="member" required></select></div>' :
+        '<div class="form-group"><label for="e_date">日期</label><input id="e_date" name="date" type="date" required></div><div class="form-group" id="expenseMemberField"><label for="e_member">付款人</label><select id="e_member" name="member" required></select></div>'}
+      <details class="budget-form-extra"><summary>${estimate ? '加備註' : '分攤、行程日與備註'}</summary>
+        ${estimate ? '' : '<fieldset id="splitPeople"><legend>一起分攤的旅伴</legend></fieldset><div class="form-group"><label for="e_day">行程日</label><select id="e_day" name="day"></select></div>'}
+        <div class="form-group"><label for="e_note">備註</label><input id="e_note" name="note" maxlength="500"></div>
+      </details>
+      <p class="plan-status" role="status"></p>
+      <div class="modal-actions"><button type="button" class="icon-btn">取消</button><button type="submit" class="add-btn">儲存</button></div>
+    </form>`;
+  const form = box.querySelector('form');
+  const members = form.elements.member;
+  const { names } = planState();
+  setOptions(members, [['', '選擇旅伴'], ...travelerIds.map(id => [id, names[id]])], traveler);
+  form.elements.currency.value = estimate ? 'TWD' : 'EGP';
+  if (!estimate) {
+    form.elements.date.value = localExpenseDate();
+    document.getElementById('expenseMemberField').hidden = Boolean(traveler);
+    setOptions(form.elements.day, [['', '未指定'], ...appData.Days.map(day => [String(day.day), 'Day ' + day.day])], '');
+    const group = document.getElementById('splitPeople');
+    for (const id of travelerIds) {
+      const label = node('label', '', names[id]);
+      const input = node('input');
+      input.type = 'checkbox';
+      input.name = 'people';
+      input.value = id;
+      input.checked = id === traveler;
+      label.prepend(input);
+      group.append(label);
+    }
+    members.addEventListener('change', () => {
+      for (const input of group.querySelectorAll('input')) input.checked = input.value === members.value;
+    });
+  }
+  form.querySelector('button[type="button"]').onclick = closeModal;
+  form.onsubmit = event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const item = String(values.get('item')).trim();
+    const id = String(values.get('member'));
+    const people = estimate ? [] : values.getAll('people');
+    if (!item || !travelerIds.includes(id) || (!estimate && !people.length)) {
+      form.querySelector('[role="status"]').textContent = '請填寫項目，並確認旅伴身分與分攤對象。';
+      return;
+    }
+    const currency = values.get('currency');
+    const amount = Number(values.get('amount'));
+    const rate = ({TWD:1, ...getRates()})[currency];
+    const record = {
+      id: 'E' + crypto.randomUUID(), item, amount, currency,
+      phase: estimate ? '行前預算' : '實際支出', category: estimate ? '預算' : '個人記帳',
+      payer: estimate ? '公費' : id, split_among: people.join('|'),
+      rate_to_twd: rate, twd_total: Math.round(amount * rate),
+      note: EXPENSE_NOTE_PREFIX + JSON.stringify({
+        author: traveler || id, ...(estimate ? { owner: id } : { date: values.get('date'), day: values.get('day') }),
+        rate, createdAt: new Date().toISOString(), note: String(values.get('note')).trim()
+      })
+    };
+    if (!traveler) {
+      traveler = id;
+      writeStorage('egypt_traveler', traveler);
+      renderPlanner();
+    }
+    if (estimate && traveler !== id) document.getElementById('budgetShowAll').checked = true;
+    appData.Expenses.push(record);
+    closeModal();
+    void pushToGas({ action: 'append', tab: 'Expenses', record });
+  };
+  showModal();
 }
 
 function initExpenses() {
   const localOnly = new Set(pendingWrites.map(entry => entry.payload.record?.id));
   recordExpenseInbox(GAS_URL, appData.Expenses.filter(expense => !localOnly.has(expense.id)));
-  for (const button of document.querySelectorAll('[data-budget-view]')) {
+  if (readStorage('egypt_budget_view') === 'personal') expenseView = 'personal';
+  const views = document.querySelectorAll('[data-budget-view]');
+  for (const button of views) {
+    button.setAttribute('aria-pressed', String(button.dataset.budgetView === expenseView));
     button.onclick = () => {
       expenseView = button.dataset.budgetView;
-      for (const option of document.querySelectorAll('[data-budget-view]')) option.setAttribute('aria-pressed', String(option === button));
+      writeStorage('egypt_budget_view', expenseView);
+      for (const option of views) option.setAttribute('aria-pressed', String(option === button));
       renderBudget();
     };
   }
-  document.getElementById('budgetLedger').onchange = renderBudget;
-  document.getElementById('budgetDayGrouping').onchange = event => {
-    expenseFilters.grouping = event.target.value;
-    expenseFilters.day = 'all';
-    renderBudget();
-  };
-  document.getElementById('budgetSelection').onchange = event => {
-    expenseFilters[expenseView] = event.target.value;
+  document.getElementById('budgetAdd').onclick = openBudgetEntry;
+  document.getElementById('budgetShowAll').onchange = renderBudget;
+  document.getElementById('budgetMember').onchange = event => {
+    traveler = event.target.value;
+    writeStorage('egypt_traveler', traveler);
+    renderPlanner();
     renderBudget();
   };
 }
