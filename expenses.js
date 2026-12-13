@@ -90,7 +90,7 @@ function budgetRow(row, label) {
 
 function renderBudget() {
   const rates = { TWD: 1, ...getRates() };
-  const { names } = planState();
+  const { names, tripStart } = planState();
   const byId = id => document.getElementById(id);
   const personal = expenseView === 'personal';
   const showAll = byId('budgetShowAll').checked || !traveler;
@@ -105,6 +105,7 @@ function renderBudget() {
   byId('budgetAdd').textContent = personal ? '記一筆' : '新增預算';
   byId('budgetScopeLabel').hidden = personal || !traveler;
   byId('budgetShared').hidden = !personal || !traveler;
+  byId('budgetDayFilter').hidden = !personal || !traveler;
   const pendingIds = new Set(pendingWrites.filter(entry => entry.url === GAS_URL && entry.payload.tab === 'Expenses')
     .map(entry => entry.payload.record?.id));
   const rows = appData.Expenses.map(expense => {
@@ -119,13 +120,27 @@ function renderBudget() {
   list.replaceChildren();
 
   if (personal) {
-    byId('expenseListTitle').textContent = '我已付款';
     const paid = rows.filter(row => traveler && row.actual && row.expense.payer === traveler);
-    byId('budgetTotal').textContent = traveler ? twdMoney(paid.reduce((sum, row) => sum + row.twd, 0)) : '—';
+    const dates = new Map(appData.Days.map(day => [tripDayDate(tripStart, day.day), tripDayLabel(tripStart, day.day)]));
+    const dateLabel = date => dates.get(date) || expenseDateLabel(date);
+    const today = localExpenseDate();
+    const filter = byId('budgetDay');
+    const recorded = [...new Set(paid.map(row => expenseDateKey(row.details)))].filter(date => date !== today).sort().reverse();
+    const options = [['all', '所有日期'], [today, '今天' + (dates.has(today) ? ' · ' + dates.get(today) : '')],
+      ...recorded.map(date => [date, dateLabel(date)])];
+    const chosen = options.some(([value]) => value === filter.value) ? filter.value : 'all';
+    const optionSignature = JSON.stringify(options);
+    if (filter.dataset.options !== optionSignature) {
+      setOptions(filter, options, chosen);
+      filter.dataset.options = optionSignature;
+    }
+    const visible = chosen === 'all' ? paid : paid.filter(row => expenseDateKey(row.details) === chosen);
+    byId('expenseListTitle').textContent = chosen === 'all' ? '我已付款' : '所選日期已付款';
+    byId('budgetTotal').textContent = traveler ? twdMoney(visible.reduce((sum, row) => sum + row.twd, 0)) : '—';
     const groups = new Map();
-    paid.sort((a, b) => String(b.details.date || '').localeCompare(String(a.details.date || '')) ||
+    visible.sort((a, b) => String(b.details.date || '').localeCompare(String(a.details.date || '')) ||
       String(b.details.createdAt || '').localeCompare(String(a.details.createdAt || '')));
-    for (const row of paid) {
+    for (const row of visible) {
       const date = expenseDateKey(row.details);
       if (!groups.has(date)) groups.set(date, []);
       groups.get(date).push(row);
@@ -133,12 +148,13 @@ function renderBudget() {
     for (const [date, entries] of groups) {
       const section = node('section', 'ledger-section');
       const heading = node('div', 'ledger-date');
-      heading.append(node('h4', '', date === localExpenseDate() ? '今天' : expenseDateLabel(date)),
+      heading.append(node('h4', '', date === today ? '今天 · ' + dateLabel(date) : dateLabel(date)),
         node('span', '', twdMoney(entries.reduce((sum, row) => sum + row.twd, 0))));
       section.append(heading, ...entries.map(row => budgetRow(row, row.details.day ? 'Day ' + row.details.day : '')));
       list.append(section);
     }
-    if (!paid.length) list.append(node('p', 'ledger-empty', traveler ? '還沒有自己的支出。' : '選擇旅伴身分後，即可查看自己的花費。'));
+    if (!visible.length) list.append(node('p', 'ledger-empty', !traveler ? '選擇旅伴身分後，即可查看自己的花費。'
+      : chosen === 'all' ? '還沒有自己的支出。' : '這天沒有你的支出。'));
     renderSharedExpenses(rows.filter(row => row.actual), names);
   } else {
     const estimates = rows.filter(row => !row.actual && (showAll || row.owner === traveler));
@@ -354,6 +370,7 @@ function initExpenses() {
   }
   document.getElementById('budgetAdd').onclick = () => openBudgetEntry();
   document.getElementById('budgetShowAll').onchange = renderBudget;
+  document.getElementById('budgetDay').onchange = renderBudget;
   document.getElementById('budgetMember').onchange = event => {
     traveler = event.target.value;
     writeStorage('egypt_traveler', traveler);

@@ -2,13 +2,13 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#f6f1e7" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f7f5ef" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600;700&amp;display=swap" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/trip-192.png" />
-  <title>2027 埃及4人10天｜隨身旅遊指揮中心</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <title>埃及旅誌｜四人十日</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
   <style>
     :root {
       --bg: #0b1120;
@@ -256,45 +256,84 @@
   </style>
   <link rel="stylesheet" href="quiet.css">
   <link rel="stylesheet" href="guide/editorial.css">
+  <link rel="stylesheet" href="experience.css">
+  <link rel="stylesheet" href="journey.css">
 </head>
 <body>
 
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-brand" viewBox="0 0 32 32"><path d="M2 23h28M5 20 15 6l10 14M15 6l-1 14m7-6 4-5 5 11M6.5 26.5h8m4 0H26"/><path d="M24 5h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 17.5h16M5.5 15 12 6l6.5 9M11.6 6.6 11 15m4.6 4.9H19"/><path d="M18.7 6.5h.01" stroke-width="2.4"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><path d="M8 18h7a3 3 0 0 0 0-6h-6a3 3 0 0 1 0-6h6"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="6" r="2"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.7 8.3-2.1 5.3-5.3 2.1 2.1-5.3 5.3-2.1Z"/></symbol>
+  <symbol id="i-ledger" viewBox="0 0 24 24"><path d="M5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Zm0 4h15m-5 5h2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.5 12H19m-5.5-5.5L19 12l-5.5 5.5"/></symbol>
+</svg>
   <header class="app-header">
-    <div class="brand"><h1>埃及旅誌</h1></div>
+    <a class="brand brand-link" href="#home"><svg aria-hidden="true"><use href="#i-brand"/></svg><span>埃及旅誌</span></a>
+  <nav class="bottom-nav" aria-label="主要導覽">
+    <a class="nav-btn active" data-tab="home" href="#home" aria-current="page"><svg aria-hidden="true"><use href="#i-home"/></svg><span>旅程</span></a>
+    <a class="nav-btn" data-tab="schedule" href="#schedule"><svg aria-hidden="true"><use href="#i-route"/></svg><span>行程</span></a>
+    <a class="nav-btn" data-tab="guide" href="#guide"><svg aria-hidden="true"><use href="#i-compass"/></svg><span>探索</span></a>
+    <a class="nav-btn" data-tab="budget" href="#budget"><svg aria-hidden="true"><use href="#i-ledger"/></svg><span>記帳</span><span id="budgetNavUnread" hidden></span></a>
+  </nav>
     <div class="header-actions">
       <button class="status-pill" id="gasStatus" onclick="refreshTrip()">同步設定</button>
-      <button class="icon-btn" onclick="refreshTrip()">同步</button>
+    <div id="moreNav" class="more-nav">
+      <button class="nav-btn" type="button" id="moreNavLabel" aria-expanded="false" aria-controls="moreNavMenu">更多</button>
+      <div class="more-nav-menu" id="moreNavMenu" hidden>
+        <a class="nav-btn" data-tab="plan" href="#plan">旅程規劃</a>
+        <a class="nav-btn" data-tab="map" href="#map">路線地圖</a>
+        <a class="nav-btn" data-tab="checklist" href="#checklist">行前清單</a>
+        <a class="nav-btn" data-tab="contacts" href="#contacts">聯絡資料</a>
+        <a class="nav-btn" data-tab="tools" href="#tools">旅途工具</a>
+        <button class="nav-btn" type="button" onclick="closeTripMenu(); openGasModal()">同步設定</button>
+        <button class="nav-btn" type="button" id="installTrip">安裝 App</button>
+        <button class="nav-btn" type="button" id="checkTripUpdate">檢查更新</button>
+      </div>
+    </div>
     </div>
   </header>
-  <nav class="bottom-nav" aria-label="主要導覽">
-    <button class="nav-btn active" data-tab="plan" onclick="switchTab('plan')" aria-current="page">規劃</button>
-    <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')">行程</button>
-    <button class="nav-btn" data-tab="map" onclick="switchTab('map')">地圖</button>
-    <button class="nav-btn" data-tab="budget" onclick="switchTab('budget')">預算<span id="budgetNavUnread" hidden></span></button>
-    <details id="moreNav" class="more-nav">
-      <summary id="moreNavLabel">更多</summary>
-      <div class="more-nav-menu">
-        <button class="nav-btn" data-tab="checklist" onclick="switchTab('checklist')">行前清單</button>
-        <button class="nav-btn" data-tab="contacts" onclick="switchTab('contacts')">聯絡資料</button>
-        <button class="nav-btn" data-tab="tools" onclick="switchTab('tools')">旅途工具</button>
-        <button class="nav-btn" data-tab="guide" onclick="openHeritageGuide(selectedSchedDay)">景點導覽</button>
-        <button class="nav-btn" type="button" onclick="openGasModal(); document.getElementById('moreNav').open = false;">同步設定</button>
-        <button class="nav-btn" type="button" id="installTrip">安裝 App</button>
-      </div>
-    </details>
-  </nav>
 
   <main class="views-container">
-    <!-- 1. 動態路線地圖 -->
-    <section class="view-pane active" id="view-plan">
+    <aside class="trip-update" id="tripUpdate" hidden aria-label="旅誌更新">
+      <span id="tripUpdateText" role="status">新版已可使用</span>
+      <button type="button" class="add-btn" id="applyTripUpdate">更新旅誌</button>
+    </aside>
+    <section class="view-pane active" id="view-home" aria-labelledby="homeTitle">
+      <figure class="journey-hero">
+        <picture>
+          <source media="(max-width: 700px)" srcset="guide/photos/hatshepsut.webp">
+          <img src="guide/photos/deir-el-bahari-wide.webp" width="1800" height="1126" alt="盧克索岩壁下的哈特謝普蘇特女王神廟" fetchpriority="high">
+        </picture>
+        <div class="journey-hero-copy">
+          <p id="homeDates">埃及 · 四人十日</p>
+          <h2 id="homeTitle">沿著尼羅河</h2>
+          <a class="journey-cta" id="homeDayLink" href="#schedule">看行程 <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+        <figcaption>代爾巴哈里，盧克索</figcaption>
+      </figure>
+      <div class="journey-wrap">
+        <section class="journey-chapters" aria-labelledby="journeyChapters">
+          <header class="journey-section-head">
+            <h3 id="journeyChapters">沿途風景</h3>
+            <a href="#guide">看所有景點 <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </header>
+          <div class="journey-gallery journey-gallery-home" id="homeChapters"></div>
+        </section>
+        <section class="home-day" aria-labelledby="homeDayTitle">
+          <div><p class="home-period" id="homeDayLabel"></p><h3 id="homeDayTitle"></h3></div>
+          <a class="icon-btn" id="homeMapLink" href="#map">看地圖</a>
+          <ul id="homeStops"></ul>
+        </section>
+        <details class="journey-credits"><summary>照片來源</summary><ul id="homePhotoCredits"></ul></details>
+      </div>
+    </section>
+    <section class="view-pane" id="view-plan">
       <div class="plan-shell">
-        <header class="plan-hero">
-          <div class="plan-hero-content">
-            <p class="plan-kicker">2027 / 四人十日</p>
-            <h2>沿著尼羅河</h2>
-            <p class="plan-copy">開羅、亞斯文、盧克索</p>
-          </div>
-          <div class="plan-landscape" aria-hidden="true"><i></i><i></i><i></i></div>
+        <header class="section-header">
+          <h2>旅程規劃</h2>
+          <button class="add-btn" type="button" id="planAdd">新增規劃</button>
         </header>
         <details class="plan-profile">
           <summary>旅伴身分 <span id="planMemberSummary"></span></summary>
@@ -305,12 +344,6 @@
           <p class="plan-copy">規劃與同步資料可公開存取，請避免填寫個資。</p>
         </details>
         <div class="plan-ribbon" id="planSummary"></div>
-        <div class="section-header">
-          <h2>旅程規劃</h2>
-          <div class="plan-actions">
-            <button class="add-btn" type="button" id="planAdd">新增規劃</button>
-          </div>
-        </div>
         <div class="plan-filters">
           <label for="planKind">類別</label><select id="planKind"></select>
           <label for="planScope">顯示</label>
@@ -323,6 +356,7 @@
     </section>
     <section class="view-pane" id="view-map">
       <div id="map"></div>
+      <p class="card map-offline" id="mapAvailability" role="status" hidden></p>
       <div class="map-layers">
         <button class="active" onclick="setBaseLayer('dark', this)">暗黑圖</button>
         <button id="satelliteLayer" onclick="setBaseLayer('sat', this)">衛星圖</button>
@@ -354,16 +388,17 @@
     <!-- 2. 每日日程時間軸 -->
     <section class="view-pane" id="view-guide" aria-labelledby="guideTitle">
       <div class="guide-page">
-        <h2 id="guideTitle" tabindex="-1">景點導覽</h2>
+        <h2 id="guideTitle">探索埃及</h2>
         <div class="guide-toolbar">
-          <label for="guideDay">導覽日期</label>
+          <label for="guideDay">查看範圍</label>
           <select id="guideDay"></select>
-          <button class="icon-btn" id="guideBack" type="button">回當日行程</button>
+          <button class="icon-btn" id="guideBack" type="button" hidden>回當日行程</button>
         </div>
         <p id="guideStory"></p>
         <p id="guideMessage" class="plan-status" role="status"></p>
         <div class="guide-layout">
           <div id="guideChoices">
+            <a class="nav-link" id="guideGalleryBack" href="#guide" hidden>回景點列表</a>
             <div id="guideSites" aria-label="可閱讀的景點"></div>
             <details id="guideAlternatives">
               <summary>當日備案</summary>
@@ -377,7 +412,7 @@
     <section class="view-pane" id="view-schedule">
       <div class="container">
         <div class="section-header">
-          <h2>每日詳細日程時間軸</h2>
+          <h2>每日行程</h2>
           <div class="plan-actions">
             <button class="icon-btn" type="button" onclick="openTripDates()">行程日期</button>
             <button class="add-btn" type="button" onclick="openItineraryEditor()">新增行程</button>
@@ -408,6 +443,7 @@
             <button class="add-btn" id="budgetAdd" type="button">新增預算</button>
           </div>
           <label class="budget-scope" id="budgetScopeLabel"><input type="checkbox" id="budgetShowAll"> 顯示全團預算</label>
+          <div class="plan-filters" id="budgetDayFilter" hidden><label for="budgetDay">支出日期</label><select id="budgetDay"></select></div>
           <div id="expenseList"></div>
         </div>
         <div class="budget-secondary">
@@ -469,7 +505,7 @@
     <section class="view-pane" id="view-tools">
       <div class="container">
         <div class="section-header">
-          <h2>埃及現地生存工具箱</h2>
+          <h2>旅途工具</h2>
         </div>
 
         <div class="card">
@@ -543,6 +579,8 @@
 <script src="trip-tools.js"></script>
 <script src="expenses.js"></script>
 <script src="pwa.js"></script>
+<script src="experience.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
 <script>
   // ========================
   // 1. STATE & DEFAULT DATA
@@ -825,7 +863,11 @@
   // ========================
   // 3. TAB NAVIGATION
   // ========================
-  function switchTab(tabName) {
+  function switchTab(tabName, { route = true, focus = true } = {}) {
+    const pane = document.getElementById('view-' + tabName);
+    if (route) rememberTripRoute(tabName === 'guide' ? tripRoute('guide', heritageDay || null, heritageSite) :
+      tripRoute(tabName, ['schedule', 'map', 'contacts'].includes(tabName) ? selectedSchedDay : null));
+    const changed = !pane.classList.contains('active');
     if (map) map.stop();
     document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.nav-btn').forEach(button => {
@@ -834,16 +876,26 @@
       if (active) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    document.getElementById('view-' + tabName).classList.add('active');
+    pane.classList.add('active');
     const activeButton = document.querySelector(`.nav-btn[data-tab="${tabName}"]`);
     const moreNav = document.getElementById('moreNav');
     const moreLabel = document.getElementById('moreNavLabel');
-    if (moreNav.contains(document.activeElement)) moreLabel.focus();
-    moreNav.open = false;
-    moreLabel.textContent = activeButton.closest('details') ? activeButton.textContent : '更多';
+    closeTripMenu();
+    const secondary = moreNav.contains(activeButton);
+    moreLabel.textContent = secondary ? activeButton.textContent : '更多';
+    moreLabel.classList.toggle('active', secondary);
+    if (tabName === 'home') renderTripHome();
+    if (tabName === 'guide') renderHeritageGuide();
+    if (tabName === 'schedule') renderSchedule();
     if (tabName === 'contacts') renderContacts();
     if (tabName === 'checklist') renderChecklist();
     if (tabName === 'tools') renderTravelTools();
+    if (changed && focus) {
+      const heading = pane.querySelector('h2') || pane;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      pane.scrollTop = 0;
+    }
     if (tabName === 'map' && map) {
       requestAnimationFrame(() => {
         if (!document.getElementById('view-map').classList.contains('active')) return;
@@ -874,6 +926,15 @@
   const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 17, attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
   });
+  const mapAvailability = document.getElementById('mapAvailability');
+  for (const tiles of [darkLayer, satLayer]) {
+    tiles.on('loading', () => { mapAvailability.hidden = true; });
+    tiles.on('load', () => {
+      if (!map.hasLayer(tiles)) return;
+      mapAvailability.hidden = Boolean(tiles.getContainer()?.querySelector('.leaflet-tile-loaded'));
+      mapAvailability.textContent = '底圖暫時無法載入，仍可查看路線和停靠點。';
+    });
+  }
   const egyptBorder = L.polygon([[31.5, 25.0], [31.6, 34.2], [29.5, 34.9], [28.0, 34.4], [22.0, 36.8], [22.0, 25.0]], { color: '#eab308', weight: 1.5, fillColor: '#292218', fillOpacity: 0.25, dashArray: '4,4' }).addTo(map);
   const nileRiver = L.polyline([[31.4, 30.4], [30.04, 31.23], [29.0, 31.1], [27.2, 31.18], [26.15, 32.7], [25.68, 32.64], [24.97, 32.87], [24.08, 32.90], [22.33, 31.62]], { color: '#0284c7', weight: 4, opacity: 0.65 }).addTo(map);
 
@@ -1061,7 +1122,9 @@
 
   Object.assign(window, { renderMapRoutes, jumpToDay, setBaseLayer, togglePlay, toggleMapOverview, openDailyMap, openHeritageMap, animateMap });
   } else {
-    document.getElementById('map').textContent = '地圖載入失敗，請檢查網路；其他頁籤仍可使用。';
+    const message = document.getElementById('mapAvailability');
+    message.textContent = '地圖暫時無法開啟。可從行程查看停靠點和 Google Maps 導航。';
+    message.hidden = false;
     document.querySelector('.map-layers').hidden = true;
     document.querySelector('.map-hud').hidden = true;
   }
@@ -1081,7 +1144,27 @@
     selectedSchedDay = Number(day.day);
     const overview = document.getElementById('dayOverviewCard');
     overview.replaceChildren(node('h3', '', `${tripDayLabel(tripStart, day.day)}｜${day.title}`), node('p', '', day.transport), node('p', '', day.tip));
-    if (egyptDayStory[day.day]) overview.append(planButton('當日景點與備案', () => openHeritageGuide(day.day)));
+    const chapter = ['citadel', 'giza', 'khan', 'philae', 'abu-simbel', 'kom-ombo', 'karnak', 'hatshepsut', 'tahrir', 'citadel'][day.day - 1];
+    if (chapter) {
+      const photo = egyptGuidePhotos[chapter];
+      const image = node('img', 'day-journey-image');
+      image.src = photo.file;
+      image.alt = egyptGuide[chapter].title + '的實景照片';
+      image.width = photo.width;
+      image.height = photo.height;
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      const reference = node('details', 'journey-credits');
+      reference.append(node('summary', '', '照片來源'), heritageLink(photo.credit, photo.source), ' · ',
+        photo.licenseUrl ? heritageLink(photo.license, photo.licenseUrl) : photo.license, ' · 已縮放與裁切');
+      overview.prepend(image);
+      overview.append(reference);
+    }
+    const dayActions = node('div', 'plan-actions itinerary-actions');
+    if (egyptDayStory[day.day]) dayActions.append(planButton('當日景點與備案', () => openHeritageGuide(day.day)));
+    if (map) dayActions.append(planButton('看當日地圖', () => switchTab('map')));
+    dayActions.append(planButton('當日聯絡資料', () => switchTab('contacts')));
+    overview.append(dayActions);
     const dailyPlan = plans.find(plan => plan.id === 'day-' + day.day);
     if (dailyPlan) {
       const confirmation = node('div', 'plan-actions itinerary-actions');
@@ -1089,7 +1172,6 @@
       confirmation.append(node('span', 'plan-meta', count + ' / 4 已確認'));
       if (traveler) confirmation.append(planButton(approved(dailyPlan, traveler) ? '撤回確認' : '確認當日行程', () =>
         savePlanEvent({ type: 'vote', id: dailyPlan.id, revision: revisionFor(dailyPlan), approved: !approved(dailyPlan, traveler) })));
-      if (map) confirmation.append(planButton('看當日地圖', () => switchTab('map')));
       overview.append(confirmation);
     }
     const { items, conflicts } = itineraryState();
@@ -1129,9 +1211,12 @@
     if (rejected.length) container.append(node('p', 'plan-status', '有先前的行程修改未套用，因為旅伴已先同步更新。'));
   }
 
-  function selectSchedDay(dayNum) {
+  function selectSchedDay(dayNum, route = true) {
     selectedSchedDay = Number(dayNum);
     contactsDay = String(selectedSchedDay);
+    if (route && document.getElementById('view-schedule').classList.contains('active')) {
+      rememberTripRoute(tripRoute('schedule', selectedSchedDay));
+    }
     renderSchedule();
   }
 
@@ -1333,6 +1418,7 @@
     renderPlanner();
     if (document.getElementById('view-tools').classList.contains('active')) renderTravelTools();
     if (document.getElementById('view-guide').classList.contains('active')) renderHeritageGuide(true);
+    if (document.getElementById('view-home').classList.contains('active')) renderTripHome();
   }
 
   // Associate static labels with their inputs as well.
@@ -1347,6 +1433,7 @@
   initChecklist();
   initTripTools();
   initHeritageGuide();
+  initTripExperience();
   initTripPwa();
   updateGasBadge();
   renderAll();

@@ -15,13 +15,56 @@ function heritageLink(label, url) {
   return link;
 }
 
-function openHeritageGuide(day, key = '') {
+function heritagePictureLink(key) {
+  const site = egyptGuide[key];
+  const photo = egyptGuidePhotos[key];
+  const link = node('a', 'journey-place');
+  link.href = tripRoute('guide', 0, key);
+  const image = node('img');
+  image.src = photo.file;
+  image.alt = '';
+  image.width = photo.width;
+  image.height = photo.height;
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  const label = node('div', 'journey-place-label');
+  label.append(node('strong', '', site.title), node('small', '', site.region));
+  link.append(image, label);
+  return link;
+}
+
+const heritageRegions = ['全部', '開羅與吉薩', '亞斯文與努比亞', '盧克索'];
+let heritageRegion = 0;
+
+function heritageGallery(keys, choices) {
+  const filters = node('div', 'journey-filters');
+  filters.setAttribute('aria-label', '依地區瀏覽');
+  const grid = node('div', 'journey-gallery');
+  const show = () => {
+    grid.replaceChildren(...keys.filter(key => {
+      const region = egyptGuide[key].region;
+      const index = /亞斯文|努比亞|尼羅河遊輪/.test(region) ? 2 : region.includes('盧克索') ? 3 : 1;
+      return heritageRegion === 0 || index === heritageRegion;
+    }).map(heritagePictureLink));
+  };
+  heritageRegions.forEach((name, index) => {
+    const button = planButton(name, () => {
+      heritageRegion = index;
+      [...filters.children].forEach((filter, number) => filter.setAttribute('aria-pressed', String(number === index)));
+      show();
+    }, 'icon-btn');
+    button.setAttribute('aria-pressed', String(index === heritageRegion));
+    filters.append(button);
+  });
+  choices.append(filters, grid);
+  show();
+}
+
+function openHeritageGuide(day, key = '', options) {
   heritageDay = Number(day);
   heritageSite = key;
   document.getElementById('guideAlternatives').open = false;
-  switchTab('guide');
-  renderHeritageGuide();
-  document.getElementById('guideTitle').focus();
+  switchTab('guide', options);
 }
 
 function initHeritageGuide() {
@@ -30,6 +73,7 @@ function initHeritageGuide() {
     heritageSite = '';
     document.getElementById('guideAlternatives').open = false;
     renderHeritageGuide();
+    rememberTripRoute(tripRoute('guide', heritageDay || null));
   };
   document.getElementById('guideBack').onclick = () => {
     if (heritageDay) selectSchedDay(heritageDay);
@@ -46,25 +90,33 @@ function renderHeritageGuide(onlyWhenChanged = false) {
   if (onlyWhenChanged && revision === heritageRenderedRevision) return;
   heritageRenderedRevision = revision;
   setOptions(document.getElementById('guideDay'), [...days, ['0', '全部景點']], String(heritageDay));
+  document.getElementById('guideBack').hidden = !heritageDay;
   document.getElementById('guideStory').textContent = heritageDay ? egyptDayStory[heritageDay] || '' : '';
   const keys = heritageDay ? [...new Set(stops.map(itineraryHeritageKey).filter(Boolean))] : Object.keys(egyptGuide);
   const alternatives = egyptGuideAlternatives[heritageDay] || [];
   const validKeys = [...keys, ...alternatives.map(([key]) => key)];
-  if (!validKeys.includes(heritageSite)) heritageSite = keys[0] || '';
+  if (!validKeys.includes(heritageSite)) heritageSite = heritageDay ? keys[0] || '' : '';
+  document.getElementById('guideGalleryBack').hidden = Boolean(heritageDay || !heritageSite);
+  document.querySelector('#view-guide .guide-layout').classList.toggle('journey-guide-full', !heritageDay);
   const choices = document.getElementById('guideSites');
   choices.replaceChildren();
   const selectSite = key => {
     heritageSite = key;
     renderHeritageGuide();
+    rememberTripRoute(tripRoute('guide', heritageDay, key));
     document.getElementById('guideArticleTitle')?.focus();
   };
-  for (const key of keys) {
+  if (!heritageDay && !heritageSite) heritageGallery(keys, choices);
+  for (const key of heritageDay ? keys : []) {
     const site = egyptGuide[key];
     const button = planButton(site.title, () => selectSite(key), 'guide-site-button');
     button.setAttribute('aria-pressed', String(key === heritageSite));
     choices.append(button);
   }
-  if (!keys.length) choices.append(node('p', 'plan-meta', '這天目前沒有已排入的導覽景點。'));
+  if (!keys.length) {
+    choices.append(node('p', 'plan-meta', '這天目前沒有已排入的導覽景點。'),
+      planButton('瀏覽全部景點', () => openHeritageGuide(0)));
+  }
   const alternativesPanel = document.getElementById('guideAlternatives');
   alternativesPanel.hidden = !heritageDay;
   const alternativesList = document.getElementById('guideAlternativesList');
