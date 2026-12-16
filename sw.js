@@ -1,4 +1,4 @@
-const CACHE = 'egypt-trip-shell-v10';
+const CACHE = 'egypt-trip-shell-v11';
 const PHOTOS = 'egypt-trip-guide-photos-v1';
 const files = ['index.html', 'quiet.css', 'planner.js', 'itinerary.js', 'trip-tools.js', 'expenses.js', 'pwa.js', 'manifest.webmanifest',
   'icons/trip-192.png', 'icons/trip-512.png', 'guide/sites.js', 'guide/photos.js', 'guide/explorer.js', 'guide/editorial.css',

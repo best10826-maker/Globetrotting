@@ -24,7 +24,7 @@ function initTripPwa() {
       return;
     }
     const box = document.getElementById('modalContent');
-    box.innerHTML = `<h3>安裝埃及旅誌</h3>
+    box.innerHTML = `<h3>安裝盜墓筆記</h3>
       <p class="plan-copy">iPhone：用 Safari 開啟，在「分享」選「加入主畫面」。</p>
       <p class="plan-copy">Android：在 Chrome 選單選「安裝應用程式」或「加到主畫面」。</p>
       <p class="plan-copy">第一次請連網開啟。之後離線可記帳，回到 App 並恢復連線時會同步。</p>
